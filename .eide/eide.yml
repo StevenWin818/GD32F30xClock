@@ -43,6 +43,8 @@ virtualFolder:
         - path: User/display.h
         - path: User/fonts.h
         - path: User/stopwatch_app.h
+        - path: User/rtc_ds3231.c
+        - path: User/rtc_ds3231.h
       folders: []
 dependenceList: []
 outDir: build

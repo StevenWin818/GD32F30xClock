@@ -5,6 +5,7 @@
 #include "fonts.h"
 #include "keypad.h"
 #include "buzzer.h"
+#include "rtc_ds3231.h"
 #include <stdbool.h>
 #include <string.h>
 
@@ -15,6 +16,8 @@
 #define SHORT_BEEP_MS 50U
 #define LONG_BEEP_MS 300U
 #define CURSOR_TIMEOUT_MS 5000U
+#define RTC_SYNC_INTERVAL_MS 1000U
+#define RTC_SYNC_RETRY_MS 3000U
 
 #define DATE_AREA_Y 0U
 #define DATE_AREA_HEIGHT 16U
@@ -125,6 +128,8 @@ static clock_datetime_t g_now;
 static ui_state_t g_ui;
 static uint32_t g_next_second_tick_ms = 0U;
 static clock_app_event_t g_pending_event = CLOCK_APP_EVENT_NONE;
+static bool g_rtc_available = false;
+static uint32_t g_next_rtc_sync_ms = 0U;
 
 static const char *kWeekdayText[7] = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"};
 static const uint8_t *kFeatureIcons[CLOCK_FEATURE_MAX] =
@@ -177,6 +182,10 @@ static bool is_leap_year(uint16_t year);
 static uint8_t days_in_month(uint16_t year, uint8_t month);
 static uint8_t calculate_weekday(uint16_t year, uint8_t month, uint8_t day);
 static void clock_time_task(uint32_t now_ms);
+static void rtc_sync_task(uint32_t now_ms);
+static void apply_rtc_datetime(uint32_t now_ms, const rtc_datetime_t *rtc_dt);
+static void convert_rtc_to_clock_datetime(clock_datetime_t *dst, const rtc_datetime_t *src);
+static void convert_clock_to_rtc_datetime(rtc_datetime_t *dst, const clock_datetime_t *src);
 static void advance_one_second(clock_datetime_t *dt);
 static void schedule_chime(uint32_t now_ms);
 static bool time_reached(uint32_t now_ms, uint32_t deadline_ms);
@@ -192,14 +201,25 @@ void clock_app_init(void)
         keypad_init();
         display_init();
         buzzer_init();
+        rtc_ds3231_init();
 
-        g_now.year = 2025;
-        g_now.month = 1;
-        g_now.day = 1;
-        g_now.weekday = calculate_weekday(g_now.year, g_now.month, g_now.day);
-        g_now.hour = 0;
-        g_now.minute = 0;
-        g_now.second = 0;
+        rtc_datetime_t rtc_dt;
+        if (rtc_ds3231_read_datetime(&rtc_dt))
+        {
+                convert_rtc_to_clock_datetime(&g_now, &rtc_dt);
+                g_rtc_available = true;
+        }
+        else
+        {
+                g_rtc_available = false;
+                g_now.year = 2025;
+                g_now.month = 1;
+                g_now.day = 1;
+                g_now.weekday = calculate_weekday(g_now.year, g_now.month, g_now.day);
+                g_now.hour = 0;
+                g_now.minute = 0;
+                g_now.second = 0;
+        }
 
         g_ui.cursor_line = CURSOR_LINE_DATE;
         g_ui.mode = UI_MODE_VIEW;
@@ -215,6 +235,7 @@ void clock_app_init(void)
         g_ui.last_cursor_activity_ms = now_ms;
         g_ui.feature_selection = CLOCK_FEATURE_STOPWATCH;
         g_next_second_tick_ms = now_ms + 1000U;
+        g_next_rtc_sync_ms = now_ms + (g_rtc_available ? RTC_SYNC_INTERVAL_MS : RTC_SYNC_RETRY_MS);
         g_pending_event = CLOCK_APP_EVENT_NONE;
 }
 
@@ -224,6 +245,7 @@ clock_app_event_t clock_app_loop(void)
         handle_buttons(now_ms);
         cursor_timeout_task(now_ms);
         clock_time_task(now_ms);
+        rtc_sync_task(now_ms);
         buzzer_task(now_ms);
         update_display(now_ms);
         clock_app_event_t evt = g_pending_event;
@@ -251,6 +273,7 @@ void clock_app_background_tick(void)
         uint32_t now_ms = systick_now();
         clock_time_task(now_ms);
         buzzer_task(now_ms);
+        rtc_sync_task(now_ms);
 }
 
 static bool time_reached(uint32_t now_ms, uint32_t deadline_ms)
@@ -676,6 +699,18 @@ static void exit_edit_mode(bool apply, uint32_t now_ms)
         {
                 g_now = g_ui.edit_datetime;
                 g_next_second_tick_ms = now_ms + 1000U;
+                rtc_datetime_t rtc_dt;
+                convert_clock_to_rtc_datetime(&rtc_dt, &g_now);
+                if (rtc_ds3231_write_datetime(&rtc_dt))
+                {
+                        g_rtc_available = true;
+                        g_next_rtc_sync_ms = now_ms + RTC_SYNC_INTERVAL_MS;
+                }
+                else
+                {
+                        g_rtc_available = false;
+                        g_next_rtc_sync_ms = now_ms + RTC_SYNC_RETRY_MS;
+                }
         }
         g_ui.mode = UI_MODE_VIEW;
         g_ui.blink_on = true;
@@ -948,6 +983,84 @@ static void clock_time_task(uint32_t now_ms)
                 schedule_chime(now_ms);
                 alarm_app_time_update(g_now.year, g_now.month, g_now.day, g_now.hour, g_now.minute, g_now.second);
         }
+}
+
+static void rtc_sync_task(uint32_t now_ms)
+{
+        if (g_next_rtc_sync_ms == 0U)
+        {
+                g_next_rtc_sync_ms = now_ms;
+        }
+        if (!time_reached(now_ms, g_next_rtc_sync_ms))
+        {
+                return;
+        }
+        uint32_t interval = g_rtc_available ? RTC_SYNC_INTERVAL_MS : RTC_SYNC_RETRY_MS;
+        g_next_rtc_sync_ms = now_ms + interval;
+        rtc_datetime_t rtc_dt;
+        if (rtc_ds3231_read_datetime(&rtc_dt))
+        {
+                g_rtc_available = true;
+                apply_rtc_datetime(now_ms, &rtc_dt);
+        }
+        else
+        {
+                g_rtc_available = false;
+        }
+}
+
+static void apply_rtc_datetime(uint32_t now_ms, const rtc_datetime_t *rtc_dt)
+{
+        if (rtc_dt == NULL)
+        {
+                return;
+        }
+        clock_datetime_t updated;
+        convert_rtc_to_clock_datetime(&updated, rtc_dt);
+        bool date_changed = (updated.year != g_now.year) || (updated.month != g_now.month) || (updated.day != g_now.day);
+        bool time_changed = date_changed || (updated.hour != g_now.hour) || (updated.minute != g_now.minute) || (updated.second != g_now.second);
+        g_next_second_tick_ms = now_ms + 1000U;
+        if (!time_changed)
+        {
+                return;
+        }
+        g_now = updated;
+        mark_time_dirty();
+        if (date_changed)
+        {
+                mark_date_dirty();
+        }
+        alarm_app_time_update(g_now.year, g_now.month, g_now.day, g_now.hour, g_now.minute, g_now.second);
+}
+
+static void convert_rtc_to_clock_datetime(clock_datetime_t *dst, const rtc_datetime_t *src)
+{
+        if (dst == NULL || src == NULL)
+        {
+                return;
+        }
+        dst->year = src->year;
+        dst->month = src->month;
+        dst->day = src->day;
+        dst->hour = src->hour;
+        dst->minute = src->minute;
+        dst->second = src->second;
+        dst->weekday = calculate_weekday(dst->year, dst->month, dst->day);
+}
+
+static void convert_clock_to_rtc_datetime(rtc_datetime_t *dst, const clock_datetime_t *src)
+{
+        if (dst == NULL || src == NULL)
+        {
+                return;
+        }
+        dst->year = src->year;
+        dst->month = src->month;
+        dst->day = src->day;
+        dst->hour = src->hour;
+        dst->minute = src->minute;
+        dst->second = src->second;
+        dst->weekday = calculate_weekday(src->year, src->month, src->day);
 }
 
 static void advance_one_second(clock_datetime_t *dt)

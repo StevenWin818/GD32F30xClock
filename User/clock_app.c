@@ -1,0 +1,1030 @@
+#include "clock_app.h"
+#include "alarm_app.h"
+#include "bsp_systick.h"
+#include "display.h"
+#include "fonts.h"
+#include "keypad.h"
+#include "buzzer.h"
+#include <stdbool.h>
+#include <string.h>
+
+#define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
+
+#define DISPLAY_REFRESH_MS 200U
+#define BLINK_INTERVAL_MS 400U
+#define SHORT_BEEP_MS 50U
+#define LONG_BEEP_MS 300U
+#define CURSOR_TIMEOUT_MS 5000U
+
+#define DATE_AREA_Y 0U
+#define DATE_AREA_HEIGHT 16U
+#define CURSOR_COLUMN_X 0U
+#define DATE_TEXT_COLUMN_X 8U
+#define WEEKDAY_COLUMN_X (8U * 12U)
+
+#define TIME_AREA_HEIGHT 24U
+#define TIME_AREA_Y DATE_AREA_HEIGHT
+#define TIME_CURSOR_OFFSET_Y ((TIME_AREA_HEIGHT - 16U) / 2U)
+#define TIME_AREA_FLUSH_START TIME_AREA_Y
+#define TIME_AREA_FLUSH_END (TIME_AREA_Y + TIME_AREA_HEIGHT - 1U)
+#define TIME_CHAR_WIDTH 12U
+#define TIME_CHAR_SPACING 2U
+#define TIME_CHAR_COUNT 8U
+
+#define FUNCTION_ROW_HEIGHT 16U
+#define FUNCTION_ROW_Y (TIME_AREA_Y + TIME_AREA_HEIGHT)
+#define FUNCTION_ICON_WIDTH 16U
+#define FUNCTION_ICON_COUNT 3U
+#define FUNCTION_ROW_CONTENT_X        0U
+#define FUNCTION_ROW_TOTAL_ICON_WIDTH (FUNCTION_ICON_WIDTH * FUNCTION_ICON_COUNT)
+#define FUNCTION_ROW_CONTENT_WIDTH    DISPLAY_WIDTH
+#define FUNCTION_ROW_AVAILABLE_SPACE (FUNCTION_ROW_CONTENT_WIDTH - FUNCTION_ROW_TOTAL_ICON_WIDTH)
+#define FUNCTION_ROW_GAP (FUNCTION_ROW_AVAILABLE_SPACE / (FUNCTION_ICON_COUNT + 1U))
+
+#define TIME_ARROW_Y (TIME_AREA_Y + TIME_CURSOR_OFFSET_Y)
+
+#define YEAR_MIN 2000U
+#define YEAR_MAX 2099U
+
+typedef enum
+{
+        CURSOR_LINE_DATE = 0,
+        CURSOR_LINE_TIME,
+        CURSOR_LINE_FUNCTION
+} cursor_line_t;
+
+typedef enum
+{
+        CLOCK_FEATURE_STOPWATCH = 0,
+        CLOCK_FEATURE_COUNTDOWN,
+        CLOCK_FEATURE_ALARM,
+        CLOCK_FEATURE_MAX
+} clock_feature_t;
+
+typedef enum
+{
+        UI_MODE_VIEW = 0,
+        UI_MODE_EDIT_DATE,
+        UI_MODE_EDIT_TIME
+} ui_mode_t;
+
+typedef enum
+{
+        DATE_STEP_DAY_ONES = 0,
+        DATE_STEP_DAY_TENS,
+        DATE_STEP_MONTH_ONES,
+        DATE_STEP_MONTH_TENS,
+        DATE_STEP_YEAR_ONES,
+        DATE_STEP_YEAR_TENS,
+        DATE_STEP_YEAR_HUNDREDS,
+        DATE_STEP_YEAR_THOUSANDS,
+        DATE_STEP_MAX
+} date_step_t;
+
+typedef enum
+{
+        TIME_STEP_SECONDS = 0,
+        TIME_STEP_MINUTE_ONES,
+        TIME_STEP_MINUTE_TENS,
+        TIME_STEP_HOUR_ONES,
+        TIME_STEP_HOUR_TENS,
+        TIME_STEP_MAX
+} time_step_t;
+
+typedef struct
+{
+        uint16_t year;
+        uint8_t month;
+        uint8_t day;
+        uint8_t weekday;
+        uint8_t hour;
+        uint8_t minute;
+        uint8_t second;
+} clock_datetime_t;
+
+typedef struct
+{
+        cursor_line_t cursor_line;
+        ui_mode_t mode;
+        date_step_t date_step;
+        time_step_t time_step;
+        clock_datetime_t edit_datetime;
+        bool blink_on;
+        uint32_t last_blink_ms;
+        bool date_dirty;
+        bool time_dirty;
+        bool functions_dirty;
+        bool force_refresh;
+        uint32_t last_refresh_ms;
+        bool cursor_visible;
+        uint32_t last_cursor_activity_ms;
+        clock_feature_t feature_selection;
+} ui_state_t;
+
+static clock_datetime_t g_now;
+static ui_state_t g_ui;
+static uint32_t g_next_second_tick_ms = 0U;
+static clock_app_event_t g_pending_event = CLOCK_APP_EVENT_NONE;
+
+static const char *kWeekdayText[7] = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"};
+static const uint8_t *kFeatureIcons[CLOCK_FEATURE_MAX] =
+{
+        icon_stopwatch_16x16,
+        icon_countdown_16x16,
+        icon_alarm_16x16
+};
+
+static const int8_t kDateHighlightIndex[DATE_STEP_MAX] = {9, 8, 6, 5, 3, 2, 1, 0};
+static const uint8_t kTimeHighlightMask[TIME_STEP_MAX] =
+{
+        (1U << 6) | (1U << 7),
+        (1U << 4),
+        (1U << 3),
+        (1U << 1),
+        (1U << 0)
+};
+
+static uint8_t time_text_start_x(void);
+static void render_date_area(void);
+static void render_time_area(void);
+static void render_function_row(void);
+static void update_display(uint32_t now_ms);
+static void toggle_blink_if_needed(uint32_t now_ms);
+static void mark_date_dirty(void);
+static void mark_time_dirty(void);
+static void mark_function_row_dirty(void);
+static void cursor_record_activity(uint32_t now_ms);
+static void cursor_timeout_task(uint32_t now_ms);
+static void refresh_cursor_indicator(void);
+static void refresh_cursor_indicator_line(cursor_line_t line);
+
+static void handle_buttons(uint32_t now_ms);
+static void handle_k1_short(uint32_t now_ms);
+static void handle_k1_long(uint32_t now_ms);
+static void handle_k2_action(bool increment);
+static void handle_k4_short(void);
+static void handle_k4_long(void);
+static void enter_edit_mode(ui_mode_t mode);
+static void exit_edit_mode(bool apply, uint32_t now_ms);
+static void advance_edit_step(void);
+static void adjust_date_field(int8_t direction);
+static void adjust_time_field(int8_t direction);
+static int32_t wrap_value(int32_t value, int32_t min, int32_t max);
+static void add_minutes(clock_datetime_t *dt, int32_t delta);
+static void add_hours(clock_datetime_t *dt, int32_t delta);
+static void add_days(clock_datetime_t *dt, int32_t delta);
+static bool is_leap_year(uint16_t year);
+static uint8_t days_in_month(uint16_t year, uint8_t month);
+static uint8_t calculate_weekday(uint16_t year, uint8_t month, uint8_t day);
+static void clock_time_task(uint32_t now_ms);
+static void advance_one_second(clock_datetime_t *dt);
+static void schedule_chime(uint32_t now_ms);
+static bool time_reached(uint32_t now_ms, uint32_t deadline_ms);
+static void move_function_selection(int8_t delta);
+static void request_feature_launch(clock_feature_t feature);
+static void restore_from_child_app(void);
+
+void clock_app_init(void)
+{
+        memset(&g_now, 0, sizeof(g_now));
+        memset(&g_ui, 0, sizeof(g_ui));
+        buzzer_init();
+        keypad_init();
+        display_init();
+        buzzer_init();
+
+        g_now.year = 2025;
+        g_now.month = 1;
+        g_now.day = 1;
+        g_now.weekday = calculate_weekday(g_now.year, g_now.month, g_now.day);
+        g_now.hour = 0;
+        g_now.minute = 0;
+        g_now.second = 0;
+
+        g_ui.cursor_line = CURSOR_LINE_DATE;
+        g_ui.mode = UI_MODE_VIEW;
+        g_ui.blink_on = true;
+        g_ui.date_dirty = true;
+        g_ui.time_dirty = true;
+        g_ui.functions_dirty = true;
+        g_ui.force_refresh = true;
+        g_ui.last_refresh_ms = 0U;
+        uint32_t now_ms = systick_now();
+        g_ui.last_blink_ms = now_ms;
+        g_ui.cursor_visible = false;
+        g_ui.last_cursor_activity_ms = now_ms;
+        g_ui.feature_selection = CLOCK_FEATURE_STOPWATCH;
+        g_next_second_tick_ms = now_ms + 1000U;
+        g_pending_event = CLOCK_APP_EVENT_NONE;
+}
+
+clock_app_event_t clock_app_loop(void)
+{
+        uint32_t now_ms = systick_now();
+        handle_buttons(now_ms);
+        cursor_timeout_task(now_ms);
+        clock_time_task(now_ms);
+        buzzer_task(now_ms);
+        update_display(now_ms);
+        clock_app_event_t evt = g_pending_event;
+        g_pending_event = CLOCK_APP_EVENT_NONE;
+        return evt;
+}
+
+void clock_app_on_stopwatch_exit(void)
+{
+        restore_from_child_app();
+}
+
+void clock_app_on_countdown_exit(void)
+{
+        restore_from_child_app();
+}
+
+void clock_app_on_alarm_exit(void)
+{
+        restore_from_child_app();
+}
+
+void clock_app_background_tick(void)
+{
+        uint32_t now_ms = systick_now();
+        clock_time_task(now_ms);
+        buzzer_task(now_ms);
+}
+
+static bool time_reached(uint32_t now_ms, uint32_t deadline_ms)
+{
+        return ((int32_t)(now_ms - deadline_ms)) >= 0;
+}
+
+static uint8_t time_text_start_x(void)
+{
+    uint32_t total_width = TIME_CHAR_WIDTH * TIME_CHAR_COUNT + TIME_CHAR_SPACING * (TIME_CHAR_COUNT - 1U);
+
+    // --- 修改为 ---
+    // 直接基于 DISPLAY_WIDTH (128) 进行居中计算
+    if (total_width >= DISPLAY_WIDTH) {
+        return 0U;
+    }
+    return (uint8_t)((DISPLAY_WIDTH - total_width) / 2U);
+}
+
+static void render_date_area(void)
+{
+        display_clear_rows(DATE_AREA_Y, DATE_AREA_Y + DATE_AREA_HEIGHT - 1U);
+        display_draw_arrow(CURSOR_COLUMN_X, DATE_AREA_Y, g_ui.cursor_visible && g_ui.cursor_line == CURSOR_LINE_DATE);
+        const clock_datetime_t *src = (g_ui.mode == UI_MODE_EDIT_DATE) ? &g_ui.edit_datetime : &g_now;
+        char text[11];
+        text[0] = (char) ('0' + ((src->year / 1000U) % 10U));
+        text[1] = (char) ('0' + ((src->year / 100U) % 10U));
+        text[2] = (char) ('0' + ((src->year / 10U) % 10U));
+        text[3] = (char) ('0' + (src->year % 10U));
+        text[4] = '-';
+        text[5] = (char) ('0' + (src->month / 10U));
+        text[6] = (char) ('0' + (src->month % 10U));
+        text[7] = '-';
+        text[8] = (char) ('0' + (src->day / 10U));
+        text[9] = (char) ('0' + (src->day % 10U));
+        int8_t highlight = -1;
+        if (g_ui.mode == UI_MODE_EDIT_DATE && g_ui.date_step < DATE_STEP_MAX)
+        {
+                highlight = kDateHighlightIndex[g_ui.date_step];
+        }
+        for (uint8_t i = 0; i < 10U; i++)
+        {
+                bool visible = true;
+                if (i == (uint8_t) highlight && !g_ui.blink_on)
+                {
+                        visible = false;
+                }
+                display_draw_glyph8x16((uint8_t) (DATE_TEXT_COLUMN_X + i * 8U), DATE_AREA_Y, text[i], visible);
+        }
+        const char *weekday = kWeekdayText[src->weekday % 7U];
+        display_draw_weekday_text(WEEKDAY_COLUMN_X, DATE_AREA_Y, weekday);
+}
+
+static void render_time_area(void)
+{
+        display_clear_rows(TIME_AREA_FLUSH_START, TIME_AREA_FLUSH_END);
+        display_draw_arrow(CURSOR_COLUMN_X, (uint8_t) (TIME_AREA_Y + TIME_CURSOR_OFFSET_Y), g_ui.cursor_visible && g_ui.cursor_line == CURSOR_LINE_TIME);
+        const clock_datetime_t *src = (g_ui.mode == UI_MODE_EDIT_TIME) ? &g_ui.edit_datetime : &g_now;
+        uint8_t digits[6];
+        digits[0] = src->hour / 10U;
+        digits[1] = src->hour % 10U;
+        digits[2] = src->minute / 10U;
+        digits[3] = src->minute % 10U;
+        digits[4] = src->second / 10U;
+        digits[5] = src->second % 10U;
+        uint8_t glyphs[TIME_CHAR_COUNT] =
+        {
+                digits[0],
+                digits[1],
+                10U,
+                digits[2],
+                digits[3],
+                10U,
+                digits[4],
+                digits[5]
+        };
+        uint8_t start_x = time_text_start_x();
+        uint8_t highlight_mask = 0U;
+        if (g_ui.mode == UI_MODE_EDIT_TIME && g_ui.time_step < TIME_STEP_MAX)
+        {
+                highlight_mask = kTimeHighlightMask[g_ui.time_step];
+        }
+        for (uint8_t idx = 0; idx < TIME_CHAR_COUNT; idx++)
+        {
+                bool visible = true;
+                if ((highlight_mask & (1U << idx)) != 0U && !g_ui.blink_on)
+                {
+                        visible = false;
+                }
+                display_draw_glyph12x24((uint8_t) (start_x + idx * (TIME_CHAR_WIDTH + TIME_CHAR_SPACING)), TIME_AREA_Y, glyphs[idx], visible);
+        }
+}
+
+static void render_function_row(void)
+{
+        uint8_t y = FUNCTION_ROW_Y;
+        display_clear_rows(y, (uint8_t) (y + FUNCTION_ROW_HEIGHT - 1U));
+        bool arrow_on = g_ui.cursor_visible && (g_ui.cursor_line == CURSOR_LINE_FUNCTION);
+        display_draw_arrow(CURSOR_COLUMN_X, y, arrow_on);
+        uint8_t x = (uint8_t) (FUNCTION_ROW_CONTENT_X + FUNCTION_ROW_GAP);
+        for (uint8_t feature = 0U; feature < CLOCK_FEATURE_MAX; feature++)
+        {
+                bool inverted = (g_ui.cursor_line == CURSOR_LINE_FUNCTION) && g_ui.cursor_visible && (g_ui.feature_selection == (clock_feature_t) feature);
+                display_draw_icon16x16(x, y, kFeatureIcons[feature], inverted);
+                x = (uint8_t) (x + FUNCTION_ICON_WIDTH + FUNCTION_ROW_GAP);
+        }
+}
+
+static void update_display(uint32_t now_ms)
+{
+        toggle_blink_if_needed(now_ms);
+        bool allow_refresh = g_ui.force_refresh || time_reached(now_ms, g_ui.last_refresh_ms + DISPLAY_REFRESH_MS);
+        if (!allow_refresh)
+        {
+                return;
+        }
+        bool refreshed = false;
+        if (g_ui.date_dirty)
+        {
+                render_date_area();
+                display_flush_rows(DATE_AREA_Y, DATE_AREA_Y + DATE_AREA_HEIGHT - 1U);
+                g_ui.date_dirty = false;
+                refreshed = true;
+        }
+        if (g_ui.time_dirty)
+        {
+                render_time_area();
+                display_flush_rows(TIME_AREA_FLUSH_START, TIME_AREA_FLUSH_END);
+                g_ui.time_dirty = false;
+                refreshed = true;
+        }
+        if (g_ui.functions_dirty)
+        {
+                render_function_row();
+                display_flush_rows(FUNCTION_ROW_Y, (uint8_t) (FUNCTION_ROW_Y + FUNCTION_ROW_HEIGHT - 1U));
+                g_ui.functions_dirty = false;
+                refreshed = true;
+        }
+        if (refreshed)
+        {
+                g_ui.last_refresh_ms = now_ms;
+                g_ui.force_refresh = false;
+        }
+}
+
+static void toggle_blink_if_needed(uint32_t now_ms)
+{
+        if (g_ui.mode == UI_MODE_VIEW)
+        {
+                g_ui.blink_on = true;
+                g_ui.last_blink_ms = now_ms;
+                return;
+        }
+        if (!time_reached(now_ms, g_ui.last_blink_ms + BLINK_INTERVAL_MS))
+        {
+                return;
+        }
+        g_ui.last_blink_ms = now_ms;
+        g_ui.blink_on = !g_ui.blink_on;
+        if (g_ui.mode == UI_MODE_EDIT_DATE)
+        {
+                mark_date_dirty();
+        }
+        else if (g_ui.mode == UI_MODE_EDIT_TIME)
+        {
+                mark_time_dirty();
+        }
+}
+
+static void mark_date_dirty(void)
+{
+        g_ui.date_dirty = true;
+        g_ui.force_refresh = true;
+}
+
+static void mark_time_dirty(void)
+{
+        g_ui.time_dirty = true;
+        g_ui.force_refresh = true;
+}
+
+static void mark_function_row_dirty(void)
+{
+        g_ui.functions_dirty = true;
+        g_ui.force_refresh = true;
+}
+
+static void refresh_cursor_indicator(void)
+{
+        refresh_cursor_indicator_line(CURSOR_LINE_DATE);
+        refresh_cursor_indicator_line(CURSOR_LINE_TIME);
+        refresh_cursor_indicator_line(CURSOR_LINE_FUNCTION);
+}
+
+static void refresh_cursor_indicator_line(cursor_line_t line)
+{
+        if (line == CURSOR_LINE_FUNCTION)
+        {
+                render_function_row();
+                display_flush_rows(FUNCTION_ROW_Y, (uint8_t) (FUNCTION_ROW_Y + FUNCTION_ROW_HEIGHT - 1U));
+                g_ui.functions_dirty = false;
+                return;
+        }
+        uint8_t y = (line == CURSOR_LINE_DATE) ? DATE_AREA_Y : (uint8_t) (TIME_AREA_Y + TIME_CURSOR_OFFSET_Y);
+        uint8_t height = 16U;
+        bool visible = g_ui.cursor_visible && (g_ui.cursor_line == line);
+        display_draw_arrow(CURSOR_COLUMN_X, y, visible);
+        display_flush_rows(y, (uint8_t) (y + height - 1U));
+}
+
+static void cursor_record_activity(uint32_t now_ms)
+{
+        g_ui.last_cursor_activity_ms = now_ms;
+        if (!g_ui.cursor_visible)
+        {
+                g_ui.cursor_visible = true;
+                g_ui.cursor_line = CURSOR_LINE_DATE;
+                refresh_cursor_indicator();
+        }
+}
+
+static void cursor_timeout_task(uint32_t now_ms)
+{
+        if (g_ui.mode != UI_MODE_VIEW)
+        {
+                g_ui.last_cursor_activity_ms = now_ms;
+                return;
+        }
+        if (g_ui.cursor_visible && time_reached(now_ms, g_ui.last_cursor_activity_ms + CURSOR_TIMEOUT_MS))
+        {
+                g_ui.cursor_visible = false;
+                g_ui.cursor_line = CURSOR_LINE_DATE;
+                refresh_cursor_indicator();
+        }
+}
+
+static void handle_buttons(uint32_t now_ms)
+{
+        uint8_t events = keypad_take_events(KEYPAD_K1);
+        if (events != 0U)
+        {
+                if (!g_ui.cursor_visible)
+                {
+                        events = 0U;
+                }
+                else
+                {
+                        cursor_record_activity(now_ms);
+                }
+        }
+        if (events & KEYPAD_EVENT_LONG)
+        {
+                handle_k1_long(now_ms);
+        }
+        else if (events & KEYPAD_EVENT_SHORT)
+        {
+                handle_k1_short(now_ms);
+        }
+
+        events = keypad_take_events(KEYPAD_K2);
+        if (events != 0U)
+        {
+                cursor_record_activity(now_ms);
+        }
+        if (events & (KEYPAD_EVENT_LONG | KEYPAD_EVENT_SHORT))
+        {
+                        handle_k2_action(true);
+        }
+
+        events = keypad_take_events(KEYPAD_K3);
+        if (events != 0U)
+        {
+                cursor_record_activity(now_ms);
+        }
+        if (events & (KEYPAD_EVENT_LONG | KEYPAD_EVENT_SHORT))
+        {
+                        handle_k2_action(false);
+        }
+
+        events = keypad_take_events(KEYPAD_K4);
+        if (events != 0U)
+        {
+                bool cursor_was_hidden = !g_ui.cursor_visible;
+                cursor_record_activity(now_ms);
+                if (cursor_was_hidden)
+                {
+                        events = 0U;
+                }
+        }
+        if (events & KEYPAD_EVENT_LONG)
+        {
+                handle_k4_long();
+        }
+        else if (events & KEYPAD_EVENT_SHORT)
+        {
+                handle_k4_short();
+        }
+}
+
+static void handle_k1_short(uint32_t now_ms)
+{
+        if (g_ui.mode == UI_MODE_VIEW)
+        {
+                if (g_ui.cursor_line == CURSOR_LINE_FUNCTION)
+                {
+                        request_feature_launch(g_ui.feature_selection);
+                        return;
+                }
+                enter_edit_mode((g_ui.cursor_line == CURSOR_LINE_DATE) ? UI_MODE_EDIT_DATE : UI_MODE_EDIT_TIME);
+        }
+        else
+        {
+                advance_edit_step();
+                if (g_ui.mode == UI_MODE_EDIT_DATE)
+                {
+                        mark_date_dirty();
+                }
+                else if (g_ui.mode == UI_MODE_EDIT_TIME)
+                {
+                        mark_time_dirty();
+                }
+        }
+}
+
+static void handle_k1_long(uint32_t now_ms)
+{
+        if (g_ui.mode == UI_MODE_VIEW)
+        {
+                if (g_ui.cursor_line == CURSOR_LINE_FUNCTION)
+                {
+                        request_feature_launch(g_ui.feature_selection);
+                        return;
+                }
+                enter_edit_mode((g_ui.cursor_line == CURSOR_LINE_DATE) ? UI_MODE_EDIT_DATE : UI_MODE_EDIT_TIME);
+        }
+        else
+        {
+                exit_edit_mode(true, now_ms);
+        }
+}
+
+static void handle_k2_action(bool increment)
+{
+        if (g_ui.mode == UI_MODE_VIEW)
+        {
+                if (g_ui.cursor_line == CURSOR_LINE_FUNCTION)
+                {
+                        move_function_selection(increment ? 1 : -1);
+                }
+                return;
+        }
+        if (g_ui.mode == UI_MODE_EDIT_DATE)
+        {
+                adjust_date_field(increment ? 1 : -1);
+                mark_date_dirty();
+        }
+        else if (g_ui.mode == UI_MODE_EDIT_TIME)
+        {
+                adjust_time_field(increment ? 1 : -1);
+                mark_time_dirty();
+                mark_date_dirty();
+        }
+}
+
+static void handle_k4_short(void)
+{
+    if (g_ui.mode == UI_MODE_VIEW) {
+        if (g_ui.cursor_line == CURSOR_LINE_DATE) {
+            // 1. 从日期 -> 时间
+            g_ui.cursor_line = CURSOR_LINE_TIME;
+            refresh_cursor_indicator();
+        } else if (g_ui.cursor_line == CURSOR_LINE_TIME) {
+            // 2. 从时间 -> 底部功能区 (默认选中第一个: 秒表)
+            g_ui.cursor_line       = CURSOR_LINE_FUNCTION;
+            g_ui.feature_selection = CLOCK_FEATURE_STOPWATCH;
+            refresh_cursor_indicator();
+        } else // 当前光标在底部功能区 (CURSOR_LINE_FUNCTION)
+        {
+            // 3. 遍历功能: 秒表 -> 倒计时 -> 闹钟
+            if (g_ui.feature_selection + 1 < CLOCK_FEATURE_MAX) {
+                // 还没到最后一个功能，移动到下一个
+                g_ui.feature_selection++;
+                refresh_cursor_indicator(); // 刷新显示以更新高亮图标
+            } else {
+                // 4. 已经是最后一个功能(闹钟) -> 回到日期
+                g_ui.cursor_line = CURSOR_LINE_DATE;
+                refresh_cursor_indicator();
+            }
+        }
+    } else {
+        // 编辑模式下 K4 用于退出编辑 (保持原有逻辑)
+        exit_edit_mode(false, systick_now());
+    }
+}
+
+static void handle_k4_long(void)
+{
+        handle_k4_short();
+}
+
+static void enter_edit_mode(ui_mode_t mode)
+{
+        g_ui.mode = mode;
+        g_ui.edit_datetime = g_now;
+        g_ui.date_step = DATE_STEP_DAY_ONES;
+        g_ui.time_step = TIME_STEP_SECONDS;
+        g_ui.blink_on = true;
+        g_ui.last_blink_ms = systick_now();
+        if (mode == UI_MODE_EDIT_DATE)
+        {
+                mark_date_dirty();
+        }
+        else
+        {
+                mark_time_dirty();
+        }
+}
+
+static void exit_edit_mode(bool apply, uint32_t now_ms)
+{
+        ui_mode_t previous = g_ui.mode;
+        if (apply)
+        {
+                g_now = g_ui.edit_datetime;
+                g_next_second_tick_ms = now_ms + 1000U;
+        }
+        g_ui.mode = UI_MODE_VIEW;
+        g_ui.blink_on = true;
+        g_ui.last_blink_ms = now_ms;
+        g_ui.force_refresh = true;
+        if (previous == UI_MODE_EDIT_DATE)
+        {
+                mark_date_dirty();
+        }
+        if (previous == UI_MODE_EDIT_TIME)
+        {
+                mark_time_dirty();
+                mark_date_dirty();
+        }
+}
+
+static void advance_edit_step(void)
+{
+        if (g_ui.mode == UI_MODE_EDIT_DATE)
+        {
+                g_ui.date_step = (date_step_t) ((g_ui.date_step + 1U) % DATE_STEP_MAX);
+        }
+        else if (g_ui.mode == UI_MODE_EDIT_TIME)
+        {
+                g_ui.time_step = (time_step_t) ((g_ui.time_step + 1U) % TIME_STEP_MAX);
+        }
+}
+
+static void adjust_date_field(int8_t direction)
+{
+        clock_datetime_t *dt = &g_ui.edit_datetime;
+        int32_t value;
+        switch (g_ui.date_step)
+        {
+                case DATE_STEP_DAY_ONES:
+                        value = (int32_t) dt->day + direction;
+                        value = wrap_value(value, 1, days_in_month(dt->year, dt->month));
+                        dt->day = (uint8_t) value;
+                        break;
+                case DATE_STEP_DAY_TENS:
+                        value = (int32_t) dt->day + direction * 10;
+                        value = wrap_value(value, 1, days_in_month(dt->year, dt->month));
+                        dt->day = (uint8_t) value;
+                        break;
+                case DATE_STEP_MONTH_ONES:
+                        value = (int32_t) dt->month + direction;
+                        value = wrap_value(value, 1, 12);
+                        dt->month = (uint8_t) value;
+                        break;
+                case DATE_STEP_MONTH_TENS:
+                        value = (int32_t) dt->month + direction * 10;
+                        value = wrap_value(value, 1, 12);
+                        dt->month = (uint8_t) value;
+                        break;
+                case DATE_STEP_YEAR_ONES:
+                        value = (int32_t) dt->year + direction;
+                        value = wrap_value(value, YEAR_MIN, YEAR_MAX);
+                        dt->year = (uint16_t) value;
+                        break;
+                case DATE_STEP_YEAR_TENS:
+                        value = (int32_t) dt->year + direction * 10;
+                        value = wrap_value(value, YEAR_MIN, YEAR_MAX);
+                        dt->year = (uint16_t) value;
+                        break;
+                case DATE_STEP_YEAR_HUNDREDS:
+                        value = (int32_t) dt->year + direction * 100;
+                        value = wrap_value(value, YEAR_MIN, YEAR_MAX);
+                        dt->year = (uint16_t) value;
+                        break;
+                case DATE_STEP_YEAR_THOUSANDS:
+                        value = (int32_t) dt->year + direction * 1000;
+                        value = wrap_value(value, YEAR_MIN, YEAR_MAX);
+                        dt->year = (uint16_t) value;
+                        break;
+                default:
+                        break;
+        }
+        uint8_t max_day = days_in_month(dt->year, dt->month);
+        if (dt->day > max_day)
+        {
+                dt->day = max_day;
+        }
+        if (dt->day < 1U)
+        {
+                dt->day = 1U;
+        }
+        dt->weekday = calculate_weekday(dt->year, dt->month, dt->day);
+}
+
+static int32_t wrap_value(int32_t value, int32_t min, int32_t max)
+{
+        int32_t span = max - min + 1;
+        if (span <= 0)
+        {
+                return min;
+        }
+        while (value > max)
+        {
+                value -= span;
+        }
+        while (value < min)
+        {
+                value += span;
+        }
+        return value;
+}
+
+static void adjust_time_field(int8_t direction)
+{
+        clock_datetime_t *dt = &g_ui.edit_datetime;
+        switch (g_ui.time_step)
+        {
+                case TIME_STEP_SECONDS:
+                        dt->second = 0U;
+                        if (direction > 0)
+                        {
+                                add_minutes(dt, 1);
+                        }
+                        break;
+                case TIME_STEP_MINUTE_ONES:
+                        add_minutes(dt, direction);
+                        break;
+                case TIME_STEP_MINUTE_TENS:
+                        add_minutes(dt, direction * 10);
+                        break;
+                case TIME_STEP_HOUR_ONES:
+                        add_hours(dt, direction);
+                        break;
+                case TIME_STEP_HOUR_TENS:
+                        add_hours(dt, direction * 10);
+                        break;
+                default:
+                        break;
+        }
+}
+
+static void add_minutes(clock_datetime_t *dt, int32_t delta)
+{
+        int32_t total = (int32_t) dt->minute + delta;
+        while (total >= 60)
+        {
+                total -= 60;
+                add_hours(dt, 1);
+        }
+        while (total < 0)
+        {
+                total += 60;
+                add_hours(dt, -1);
+        }
+        dt->minute = (uint8_t) total;
+}
+
+static void add_hours(clock_datetime_t *dt, int32_t delta)
+{
+        int32_t total = (int32_t) dt->hour + delta;
+        while (total >= 24)
+        {
+                total -= 24;
+                add_days(dt, 1);
+        }
+        while (total < 0)
+        {
+                total += 24;
+                add_days(dt, -1);
+        }
+        dt->hour = (uint8_t) total;
+}
+
+static void add_days(clock_datetime_t *dt, int32_t delta)
+{
+        while (delta > 0)
+        {
+                uint8_t max_day = days_in_month(dt->year, dt->month);
+                if (dt->day < max_day)
+                {
+                        dt->day++;
+                }
+                else
+                {
+                        dt->day = 1U;
+                        if (dt->month < 12U)
+                        {
+                                dt->month++;
+                        }
+                        else
+                        {
+                                dt->month = 1U;
+                                dt->year = (dt->year < YEAR_MAX) ? (dt->year + 1U) : YEAR_MIN;
+                        }
+                }
+                dt->weekday = (uint8_t) ((dt->weekday + 1U) % 7U);
+                delta--;
+        }
+        while (delta < 0)
+        {
+                if (dt->day > 1U)
+                {
+                        dt->day--;
+                }
+                else
+                {
+                        if (dt->month > 1U)
+                        {
+                                dt->month--;
+                        }
+                        else
+                        {
+                                dt->month = 12U;
+                                dt->year = (dt->year > YEAR_MIN) ? (dt->year - 1U) : YEAR_MAX;
+                        }
+                        dt->day = days_in_month(dt->year, dt->month);
+                }
+                dt->weekday = (uint8_t) ((dt->weekday + 6U) % 7U);
+                delta++;
+        }
+}
+
+static bool is_leap_year(uint16_t year)
+{
+        return ((year % 4U == 0U) && (year % 100U != 0U)) || (year % 400U == 0U);
+}
+
+static uint8_t days_in_month(uint16_t year, uint8_t month)
+{
+        static const uint8_t days_table[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
+        if (month == 0U || month > 12U)
+        {
+                return 30U;
+        }
+        uint8_t days = days_table[month - 1U];
+        if (month == 2U && is_leap_year(year))
+        {
+                days = 29U;
+        }
+        return days;
+}
+
+static uint8_t calculate_weekday(uint16_t year, uint8_t month, uint8_t day)
+{
+        int32_t a = (14 - month) / 12;
+        int32_t y = year - a;
+        int32_t m = month + 12 * a - 2;
+        int32_t w = (day + y + y / 4 - y / 100 + y / 400 + (31 * m) / 12) % 7;
+        int32_t monday_based = (w + 6) % 7;
+        return (uint8_t) monday_based;
+}
+
+static void clock_time_task(uint32_t now_ms)
+{
+        while (time_reached(now_ms, g_next_second_tick_ms))
+        {
+                g_next_second_tick_ms += 1000U;
+                advance_one_second(&g_now);
+                if (g_ui.mode == UI_MODE_EDIT_TIME)
+                {
+                        if (g_ui.time_step == TIME_STEP_SECONDS)
+                        {
+                                advance_one_second(&g_ui.edit_datetime);
+                        }
+                        else
+                        {
+                                g_ui.edit_datetime.second = g_now.second;
+                        }
+                }
+                mark_time_dirty();
+                if (g_now.second == 0U)
+                {
+                        mark_date_dirty();
+                }
+                schedule_chime(now_ms);
+                alarm_app_time_update(g_now.year, g_now.month, g_now.day, g_now.hour, g_now.minute, g_now.second);
+        }
+}
+
+static void advance_one_second(clock_datetime_t *dt)
+{
+        dt->second++;
+        if (dt->second >= 60U)
+        {
+                dt->second = 0U;
+                add_minutes(dt, 1);
+        }
+}
+
+static void schedule_chime(uint32_t now_ms)
+{
+        if (g_now.minute == 59U && g_now.second >= 55U)
+        {
+                buzzer_start_timed(SHORT_BEEP_MS, now_ms);
+        }
+        else if (g_now.minute == 0U && g_now.second == 0U)
+        {
+                buzzer_start_timed(LONG_BEEP_MS, now_ms);
+        }
+}
+
+static void move_function_selection(int8_t delta)
+{
+        if (CLOCK_FEATURE_MAX == 0)
+        {
+                return;
+        }
+        int8_t next = (int8_t) g_ui.feature_selection + delta;
+        while (next < 0)
+        {
+                next += CLOCK_FEATURE_MAX;
+        }
+        while (next >= CLOCK_FEATURE_MAX)
+        {
+                next -= CLOCK_FEATURE_MAX;
+        }
+        if (next != (int8_t) g_ui.feature_selection)
+        {
+                g_ui.feature_selection = (clock_feature_t) next;
+                mark_function_row_dirty();
+        }
+}
+
+static void request_feature_launch(clock_feature_t feature)
+{
+        switch (feature)
+        {
+                case CLOCK_FEATURE_STOPWATCH:
+                        g_pending_event = CLOCK_APP_EVENT_ENTER_STOPWATCH;
+                        break;
+                case CLOCK_FEATURE_COUNTDOWN:
+                        g_pending_event = CLOCK_APP_EVENT_ENTER_COUNTDOWN;
+                        break;
+                case CLOCK_FEATURE_ALARM:
+                        g_pending_event = CLOCK_APP_EVENT_ENTER_ALARM;
+                        break;
+                default:
+                        break;
+        }
+}
+
+static void restore_from_child_app(void)
+{
+        uint32_t now_ms = systick_now();
+        display_clear_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
+        display_flush_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
+        g_ui.mode = UI_MODE_VIEW;
+        g_ui.cursor_visible = true;
+        g_ui.cursor_line = CURSOR_LINE_DATE;
+        g_ui.force_refresh = true;
+        mark_date_dirty();
+        mark_time_dirty();
+        mark_function_row_dirty();
+        g_ui.last_cursor_activity_ms = now_ms;
+        g_ui.last_blink_ms = now_ms;
+        refresh_cursor_indicator();
+}

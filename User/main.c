@@ -1,0 +1,119 @@
+#include "gd32f30x.h"
+#include "gd32f30x_misc.h"
+#include "bsp_systick.h"
+#include "clock_app.h"
+#include "alarm_app.h"
+#include "countdown_app.h"
+#include "stopwatch_app.h"
+#include <stdbool.h>
+
+typedef enum
+{
+        APP_MODE_CLOCK = 0,
+        APP_MODE_STOPWATCH,
+        APP_MODE_COUNTDOWN,
+        APP_MODE_ALARM
+} app_mode_t;
+
+int main(void)
+{
+        nvic_priority_group_set(NVIC_PRIGROUP_PRE2_SUB2);
+        SystemCoreClockUpdate();
+        systick_init();
+        clock_app_init();
+        stopwatch_app_init();
+        countdown_app_init();
+        alarm_app_init();
+        app_mode_t mode = APP_MODE_CLOCK;
+        while (1)
+        {
+                countdown_app_background_tick();
+                alarm_app_background_tick();
+                switch (mode)
+                {
+                        case APP_MODE_CLOCK:
+                        {
+                                clock_app_event_t evt = clock_app_loop();
+                                stopwatch_app_background_tick();
+                                if (alarm_app_should_enter_alert())
+                                {
+                                        alarm_app_clear_alert_request();
+                                        alarm_app_enter();
+                                        mode = APP_MODE_ALARM;
+                                }
+                                else if (countdown_app_should_show_alert())
+                                {
+                                        countdown_app_clear_alert_request();
+                                        countdown_app_enter();
+                                        mode = APP_MODE_COUNTDOWN;
+                                }
+                                else if (evt == CLOCK_APP_EVENT_ENTER_STOPWATCH)
+                                {
+                                        stopwatch_app_enter();
+                                        mode = APP_MODE_STOPWATCH;
+                                }
+                                else if (evt == CLOCK_APP_EVENT_ENTER_COUNTDOWN)
+                                {
+                                        countdown_app_enter();
+                                        mode = APP_MODE_COUNTDOWN;
+                                }
+                                else if (evt == CLOCK_APP_EVENT_ENTER_ALARM)
+                                {
+                                        alarm_app_enter();
+                                        mode = APP_MODE_ALARM;
+                                }
+                                break;
+                        }
+                        case APP_MODE_STOPWATCH:
+                        {
+                                clock_app_background_tick();
+                                stopwatch_app_event_t sw_evt = stopwatch_app_loop();
+                                if (sw_evt == STOPWATCH_APP_EVENT_EXIT)
+                                {
+                                        stopwatch_app_exit();
+                                        mode = APP_MODE_CLOCK;
+                                        clock_app_on_stopwatch_exit();
+                                }
+                                break;
+                        }
+                        case APP_MODE_COUNTDOWN:
+                        {
+                                clock_app_background_tick();
+                                stopwatch_app_background_tick();
+                                countdown_app_event_t cd_evt = countdown_app_loop();
+                                if (cd_evt == COUNTDOWN_APP_EVENT_HIDE)
+                                {
+                                        countdown_app_hide();
+                                        mode = APP_MODE_CLOCK;
+                                        clock_app_on_countdown_exit();
+                                }
+                                else if (cd_evt == COUNTDOWN_APP_EVENT_EXIT)
+                                {
+                                        countdown_app_exit();
+                                        mode = APP_MODE_CLOCK;
+                                        clock_app_on_countdown_exit();
+                                }
+                                break;
+                        }
+                        case APP_MODE_ALARM:
+                        {
+                                clock_app_background_tick();
+                                stopwatch_app_background_tick();
+                                countdown_app_background_tick();
+                                alarm_app_event_t alarm_evt = alarm_app_loop();
+                                if (alarm_evt == ALARM_APP_EVENT_EXIT)
+                                {
+                                        alarm_app_exit();
+                                        mode = APP_MODE_CLOCK;
+                                        clock_app_on_alarm_exit();
+                                }
+                                break;
+                        }
+                        default:
+                        {
+                                mode = APP_MODE_CLOCK;
+                                break;
+                        }
+                }
+        }
+}

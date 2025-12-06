@@ -30,6 +30,7 @@ int main(void)
         status_bar_init();
         clock_face_page_init();
         app_mode_t mode = APP_MODE_CLOCK;
+        app_mode_t return_mode = APP_MODE_CLOCK;
         while (1)
         {
                 countdown_app_background_tick();
@@ -42,28 +43,33 @@ int main(void)
                                 stopwatch_app_background_tick();
                                 if (alarm_app_should_enter_alert())
                                 {
+                                        return_mode = APP_MODE_CLOCK;
                                         alarm_app_clear_alert_request();
                                         alarm_app_enter();
                                         mode = APP_MODE_ALARM;
                                 }
                                 else if (countdown_app_should_show_alert())
                                 {
+                                        return_mode = APP_MODE_CLOCK;
                                         countdown_app_clear_alert_request();
                                         countdown_app_enter();
                                         mode = APP_MODE_COUNTDOWN;
                                 }
                                 else if (evt == CLOCK_APP_EVENT_ENTER_STOPWATCH)
                                 {
+                                        return_mode = APP_MODE_CLOCK;
                                         stopwatch_app_enter();
                                         mode = APP_MODE_STOPWATCH;
                                 }
                                 else if (evt == CLOCK_APP_EVENT_ENTER_COUNTDOWN)
                                 {
+                                        return_mode = APP_MODE_CLOCK;
                                         countdown_app_enter();
                                         mode = APP_MODE_COUNTDOWN;
                                 }
                                 else if (evt == CLOCK_APP_EVENT_ENTER_ALARM)
                                 {
+                                        return_mode = APP_MODE_CLOCK;
                                         alarm_app_enter();
                                         mode = APP_MODE_ALARM;
                                 }
@@ -81,8 +87,16 @@ int main(void)
                                 if (sw_evt == STOPWATCH_APP_EVENT_EXIT)
                                 {
                                         stopwatch_app_exit();
-                                        mode = APP_MODE_CLOCK;
                                         clock_app_on_stopwatch_exit();
+                                        if (return_mode == APP_MODE_CLOCK_FACE)
+                                        {
+                                                clock_face_page_enter();
+                                        }
+                                        else
+                                        {
+                                                return_mode = APP_MODE_CLOCK;
+                                        }
+                                        mode = return_mode;
                                 }
                                 break;
                         }
@@ -94,6 +108,7 @@ int main(void)
                                 clock_app_background_tick();
                                 if (alarm_app_should_enter_alert())
                                 {
+                                        return_mode = APP_MODE_CLOCK_FACE;
                                         clock_face_page_exit();
                                         clock_app_on_clock_face_exit();
                                         alarm_app_clear_alert_request();
@@ -102,6 +117,7 @@ int main(void)
                                 }
                                 else if (countdown_app_should_show_alert())
                                 {
+                                        return_mode = APP_MODE_CLOCK_FACE;
                                         clock_face_page_exit();
                                         clock_app_on_clock_face_exit();
                                         countdown_app_clear_alert_request();
@@ -117,6 +133,30 @@ int main(void)
                                                 mode = APP_MODE_CLOCK;
                                                 clock_app_on_clock_face_exit();
                                         }
+                                        else if (face_evt == CLOCK_FACE_PAGE_EVENT_ENTER_STOPWATCH)
+                                        {
+                                                return_mode = APP_MODE_CLOCK_FACE;
+                                                clock_face_page_exit();
+                                                clock_app_on_clock_face_exit();
+                                                stopwatch_app_enter();
+                                                mode = APP_MODE_STOPWATCH;
+                                        }
+                                        else if (face_evt == CLOCK_FACE_PAGE_EVENT_ENTER_COUNTDOWN)
+                                        {
+                                                return_mode = APP_MODE_CLOCK_FACE;
+                                                clock_face_page_exit();
+                                                clock_app_on_clock_face_exit();
+                                                countdown_app_enter();
+                                                mode = APP_MODE_COUNTDOWN;
+                                        }
+                                        else if (face_evt == CLOCK_FACE_PAGE_EVENT_ENTER_ALARM)
+                                        {
+                                                return_mode = APP_MODE_CLOCK_FACE;
+                                                clock_face_page_exit();
+                                                clock_app_on_clock_face_exit();
+                                                alarm_app_enter();
+                                                mode = APP_MODE_ALARM;
+                                        }
                                 }
                                 break;
                         }
@@ -125,17 +165,29 @@ int main(void)
                                 clock_app_background_tick();
                                 stopwatch_app_background_tick();
                                 countdown_app_event_t cd_evt = countdown_app_loop();
+                                bool countdown_did_exit = false;
                                 if (cd_evt == COUNTDOWN_APP_EVENT_HIDE)
                                 {
                                         countdown_app_hide();
-                                        mode = APP_MODE_CLOCK;
-                                        clock_app_on_countdown_exit();
+                                        countdown_did_exit = true;
                                 }
                                 else if (cd_evt == COUNTDOWN_APP_EVENT_EXIT)
                                 {
                                         countdown_app_exit();
-                                        mode = APP_MODE_CLOCK;
+                                        countdown_did_exit = true;
+                                }
+                                if (countdown_did_exit)
+                                {
                                         clock_app_on_countdown_exit();
+                                        if (return_mode == APP_MODE_CLOCK_FACE)
+                                        {
+                                                clock_face_page_enter();
+                                        }
+                                        else
+                                        {
+                                                return_mode = APP_MODE_CLOCK;
+                                        }
+                                        mode = return_mode;
                                 }
                                 break;
                         }
@@ -148,8 +200,16 @@ int main(void)
                                 if (alarm_evt == ALARM_APP_EVENT_EXIT)
                                 {
                                         alarm_app_exit();
-                                        mode = APP_MODE_CLOCK;
                                         clock_app_on_alarm_exit();
+                                        if (return_mode == APP_MODE_CLOCK_FACE)
+                                        {
+                                                clock_face_page_enter();
+                                        }
+                                        else
+                                        {
+                                                return_mode = APP_MODE_CLOCK;
+                                        }
+                                        mode = return_mode;
                                 }
                                 break;
                         }

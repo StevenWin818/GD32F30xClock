@@ -8,8 +8,8 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #define GPS_USART USART0
 #define GPS_GPIO GPIOA
-#define GPS_PIN_TX GPIO_PIN_9
-#define GPS_PIN_RX GPIO_PIN_10
+#define GPS_PIN_TX GPIO_PIN_10
+#define GPS_PIN_RX GPIO_PIN_9
 #define GPS_BAUDRATE 9600U
 #define GPS_SENTENCE_MAX 96U
 

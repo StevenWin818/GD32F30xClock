@@ -130,6 +130,7 @@ static void draw_small_text(uint8_t x, uint8_t y, const char *text);
 static void start_feature_animation(uint32_t now_ms);
 static clock_face_feature_t feature_prev(clock_face_feature_t feature);
 static clock_face_feature_t feature_next(clock_face_feature_t feature);
+static clock_face_page_event_t feature_to_event(clock_face_feature_t feature);
 static void buffer_draw_line(uint8_t *buffer, int x0, int y0, int x1, int y1, bool color);
 static void buffer_plot(uint8_t *buffer, int x, int y, bool color);
 static int float_to_int(float value);
@@ -168,7 +169,22 @@ clock_face_page_event_t clock_face_page_loop(void)
         render_screen(now_ms);
         buzzer_task(now_ms);
 
-        uint8_t events = keypad_take_events(KEYPAD_K4);
+        uint8_t events = keypad_take_events(KEYPAD_K1);
+        if ((events & (KEYPAD_EVENT_SHORT | KEYPAD_EVENT_LONG)) != 0U)
+        {
+                clock_face_feature_t selected = g_state.carousel_animating ? g_state.carousel_to : g_state.current_feature;
+                g_state.current_feature = selected;
+                g_state.carousel_animating = false;
+                g_state.carousel_scroll_px = 0;
+                g_state.carousel_direction = 0;
+                clock_face_page_event_t feature_evt = feature_to_event(selected);
+                if (feature_evt != CLOCK_FACE_PAGE_EVENT_NONE)
+                {
+                        return feature_evt;
+                }
+        }
+
+        events = keypad_take_events(KEYPAD_K4);
         if ((events & KEYPAD_EVENT_LONG) != 0U)
         {
                 return CLOCK_FACE_PAGE_EVENT_EXIT;
@@ -283,7 +299,7 @@ static void draw_clock_hands(uint8_t *buffer, const rtc_datetime_t *dt)
         float minute_angle = (float) dt->minute * 6.0f + second_angle / 60.0f;
         float hour_angle = (float) (dt->hour % 12U) * 30.0f + minute_angle / 12.0f;
 
-        draw_hand(buffer, hour_angle, 10.0f);
+        draw_hand(buffer, hour_angle, 12.0f);
         draw_hand(buffer, minute_angle, 16.0f);
         draw_hand(buffer, second_angle, 20.0f);
 }
@@ -340,7 +356,7 @@ static void draw_weekday_or_temperature_line(uint8_t panel_x, const rtc_datetime
         bool show_weekday = clock_face_should_show_weekday(dt->second, temp_valid);
         if (show_weekday)
         {
-                uint8_t total_width = 16U * 3U;
+                uint8_t total_width = 12U * 3U;
                 uint8_t start_x = (uint8_t) (panel_x + (CLOCK_FACE_RIGHT_WIDTH - total_width) / 2U);
                 draw_weekday_glyphs(start_x, RIGHT_PANEL_LINE2_Y, dt->weekday);
         }
@@ -380,8 +396,8 @@ static void draw_weekday_glyphs(uint8_t start_x, uint8_t y, uint8_t weekday_inde
         uint8_t idx = (uint8_t) (weekday_index % 7U);
         const weekday_glyph_3_t *glyph = &kWeekdayGlyphs[idx];
         display_draw_icon16x16(start_x, y, glyph->leading0, false);
-        display_draw_icon16x16((uint8_t) (start_x + 16U), y, glyph->leading1, false);
-        display_draw_icon16x16((uint8_t) (start_x + 32U), y, glyph->trailing, false);
+        display_draw_icon16x16((uint8_t) (start_x + 12U), y, glyph->leading1, false);
+        display_draw_icon16x16((uint8_t) (start_x + 24U), y, glyph->trailing, false);
 }
 
 static void draw_temperature_line(uint8_t panel_x, uint8_t y, int16_t temp_centi, bool temp_valid)
@@ -662,6 +678,22 @@ static clock_face_feature_t feature_prev(clock_face_feature_t feature)
 static clock_face_feature_t feature_next(clock_face_feature_t feature)
 {
         return (clock_face_feature_t) ((feature + 1U) % CLOCK_FACE_FEATURE_COUNT);
+}
+
+static clock_face_page_event_t feature_to_event(clock_face_feature_t feature)
+{
+        switch (feature)
+        {
+                case CLOCK_FACE_FEATURE_STOPWATCH:
+                        return CLOCK_FACE_PAGE_EVENT_ENTER_STOPWATCH;
+                case CLOCK_FACE_FEATURE_COUNTDOWN:
+                        return CLOCK_FACE_PAGE_EVENT_ENTER_COUNTDOWN;
+                case CLOCK_FACE_FEATURE_ALARM:
+                        return CLOCK_FACE_PAGE_EVENT_ENTER_ALARM;
+                default:
+                        break;
+        }
+        return CLOCK_FACE_PAGE_EVENT_NONE;
 }
 
 static void draw_small_text(uint8_t x, uint8_t y, const char *text)

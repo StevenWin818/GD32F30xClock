@@ -16,6 +16,7 @@
 #define LCD_PIN_E  GPIO_PIN_10
 #define LCD_PIN_PSB GPIO_PIN_11
 #define LCD_PIN_RST GPIO_PIN_12
+#define FONT12X24_VISIBLE_HEIGHT 20U
 
 static uint8_t s_lcd_buffer[DISPLAY_HEIGHT][LCD_BYTES_PER_ROW];
 
@@ -189,10 +190,10 @@ void display_draw_arrow(uint8_t x, uint8_t y, bool visible)
 
 void display_draw_glyph12x24(uint8_t x, uint8_t y, uint8_t glyph_index, bool visible)
 {
-        fb_fill_rect(x, y, 12U, 24U, false);
+        fb_fill_rect(x, y, 12U, FONT12X24_VISIBLE_HEIGHT, false);
         if (visible && glyph_index < 11U)
         {
-                fb_draw_bitmap(x, y, 12U, 24U, font12x24_digits[glyph_index]);
+                fb_draw_bitmap(x, y, 12U, FONT12X24_VISIBLE_HEIGHT, font12x24_digits[glyph_index]);
         }
 }
 

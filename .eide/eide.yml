@@ -2,7 +2,7 @@ version: "4.1"
 name: GD32F303Clock
 type: ARM
 deviceName: null
-packDir: .pack/GigaDevice/GD32F30x_DFP.2.0.0
+packDir: null
 srcDirs: []
 virtualFolder:
   name: <virtual_root>
@@ -22,6 +22,8 @@ virtualFolder:
         - path: Firmware/GD32F30x_standard_peripheral/Source/gd32f30x_gpio.c
         - path: Firmware/GD32F30x_standard_peripheral/Source/gd32f30x_misc.c
         - path: Firmware/GD32F30x_standard_peripheral/Source/gd32f30x_usart.c
+        - path: Firmware/GD32F30x_standard_peripheral/Source/gd32f30x_rtc.c
+        - path: Firmware/GD32F30x_standard_peripheral/Include/gd32f30x_rtc.h
       folders: []
     - name: User
       files:
@@ -50,6 +52,8 @@ virtualFolder:
         - path: User/gps_gtu8.h
         - path: User/status_bar.c
         - path: User/status_bar.h
+        - path: User/clock_face_page.c
+        - path: User/clock_face_page.h
       folders: []
 dependenceList: []
 outDir: build
@@ -61,6 +65,7 @@ targets:
       defineList:
         - USE_STDPERIPH_DRIVER
         - GD32F30X_XD
+        - GD32F30X_HD
       incList:
         - .
         - Firmware/CMSIS

@@ -4,6 +4,7 @@
 #include "clock_app.h"
 #include "alarm_app.h"
 #include "countdown_app.h"
+#include "clock_face_page.h"
 #include "stopwatch_app.h"
 #include "status_bar.h"
 #include <stdbool.h>
@@ -13,7 +14,8 @@ typedef enum
         APP_MODE_CLOCK = 0,
         APP_MODE_STOPWATCH,
         APP_MODE_COUNTDOWN,
-        APP_MODE_ALARM
+        APP_MODE_ALARM,
+        APP_MODE_CLOCK_FACE
 } app_mode_t;
 
 int main(void)
@@ -26,6 +28,7 @@ int main(void)
         countdown_app_init();
         alarm_app_init();
         status_bar_init();
+        clock_face_page_init();
         app_mode_t mode = APP_MODE_CLOCK;
         while (1)
         {
@@ -64,6 +67,11 @@ int main(void)
                                         alarm_app_enter();
                                         mode = APP_MODE_ALARM;
                                 }
+                                else if (evt == CLOCK_APP_EVENT_ENTER_CLOCK_FACE)
+                                {
+                                        clock_face_page_enter();
+                                        mode = APP_MODE_CLOCK_FACE;
+                                }
                                 break;
                         }
                         case APP_MODE_STOPWATCH:
@@ -75,6 +83,40 @@ int main(void)
                                         stopwatch_app_exit();
                                         mode = APP_MODE_CLOCK;
                                         clock_app_on_stopwatch_exit();
+                                }
+                                break;
+                        }
+                        case APP_MODE_CLOCK_FACE:
+                        {
+                                countdown_app_background_tick();
+                                alarm_app_background_tick();
+                                stopwatch_app_background_tick();
+                                clock_app_background_tick();
+                                if (alarm_app_should_enter_alert())
+                                {
+                                        clock_face_page_exit();
+                                        clock_app_on_clock_face_exit();
+                                        alarm_app_clear_alert_request();
+                                        alarm_app_enter();
+                                        mode = APP_MODE_ALARM;
+                                }
+                                else if (countdown_app_should_show_alert())
+                                {
+                                        clock_face_page_exit();
+                                        clock_app_on_clock_face_exit();
+                                        countdown_app_clear_alert_request();
+                                        countdown_app_enter();
+                                        mode = APP_MODE_COUNTDOWN;
+                                }
+                                else
+                                {
+                                        clock_face_page_event_t face_evt = clock_face_page_loop();
+                                        if (face_evt == CLOCK_FACE_PAGE_EVENT_EXIT)
+                                        {
+                                                clock_face_page_exit();
+                                                mode = APP_MODE_CLOCK;
+                                                clock_app_on_clock_face_exit();
+                                        }
                                 }
                                 break;
                         }

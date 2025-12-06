@@ -339,6 +339,24 @@ void clock_app_background_tick(void)
         temperature_task(now_ms);
 }
 
+void clock_app_get_datetime(rtc_datetime_t *dt)
+{
+        if (dt == NULL)
+        {
+                return;
+        }
+        convert_clock_to_rtc_datetime(dt, &g_now);
+}
+
+bool clock_app_get_temperature(int16_t *temp_centi)
+{
+        if (temp_centi != NULL)
+        {
+                *temp_centi = g_last_temp_centi;
+        }
+        return g_temp_valid;
+}
+
 static bool time_reached(uint32_t now_ms, uint32_t deadline_ms)
 {
         return ((int32_t)(now_ms - deadline_ms)) >= 0;
@@ -770,7 +788,14 @@ static void handle_k4_short(void)
 
 static void handle_k4_long(void)
 {
-        handle_k4_short();
+        if (g_ui.mode == UI_MODE_VIEW)
+        {
+                g_pending_event = CLOCK_APP_EVENT_ENTER_CLOCK_FACE;
+        }
+        else
+        {
+                exit_edit_mode(false, systick_now());
+        }
 }
 
 static void enter_edit_mode(ui_mode_t mode)
@@ -789,6 +814,11 @@ static void enter_edit_mode(ui_mode_t mode)
         {
                 mark_time_dirty();
         }
+}
+
+void clock_app_on_clock_face_exit(void)
+{
+        restore_from_child_app();
 }
 
 static void exit_edit_mode(bool apply, uint32_t now_ms)

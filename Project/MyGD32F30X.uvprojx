@@ -449,6 +449,11 @@
               <FilePath>..\User\clock_app.c</FilePath>
             </File>
             <File>
+              <FileName>clock_face_page.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\clock_face_page.c</FilePath>
+            </File>
+            <File>
               <FileName>countdown_app.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\User\countdown_app.c</FilePath>

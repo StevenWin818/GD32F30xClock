@@ -4,6 +4,7 @@
 #include "display.h"
 #include "fonts.h"
 #include "keypad.h"
+#include "status_bar.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -14,17 +15,17 @@
 #define COUNTDOWN_PRESET_COUNT 4U
 #define COUNTDOWN_SELECTION_COUNT (1U + COUNTDOWN_PRESET_COUNT)
 #define COUNTDOWN_EDIT_DIGITS 6U
-#define COUNTDOWN_HEADER_HEIGHT 16U
-#define COUNTDOWN_TIME_ROW_Y 16U
-#define COUNTDOWN_PRESET_TOP_Y 32U
-#define COUNTDOWN_PRESET_BOTTOM_Y 48U
+#define COUNTDOWN_CONTENT_TOP STATUS_BAR_HEIGHT
+#define COUNTDOWN_TIME_ROW_Y COUNTDOWN_CONTENT_TOP
+#define COUNTDOWN_PRESET_TOP_Y (COUNTDOWN_CONTENT_TOP + 16U)
+#define COUNTDOWN_PRESET_BOTTOM_Y (COUNTDOWN_PRESET_TOP_Y + 16U)
 #define COUNTDOWN_PRESET_LEFT_X 10U
 #define COUNTDOWN_PRESET_RIGHT_X 72U
-#define COUNTDOWN_CONTROL_Y 48U
+#define COUNTDOWN_CONTROL_Y COUNTDOWN_PRESET_BOTTOM_Y
 #define COUNTDOWN_CONTROL_LEFT_X 8U
 #define COUNTDOWN_CONTROL_RIGHT_X 70U
 #define COUNTDOWN_CONTROL_PADDING 4U
-#define COUNTDOWN_LARGE_TIME_Y 16U
+#define COUNTDOWN_LARGE_TIME_Y COUNTDOWN_CONTENT_TOP
 #define COUNTDOWN_LARGE_CHAR_WIDTH 12U
 #define COUNTDOWN_LARGE_CHAR_SPACING 2U
 #define COUNTDOWN_LARGE_CHAR_COUNT 8U
@@ -55,7 +56,6 @@ static const countdown_preset_t kPresets[COUNTDOWN_PRESET_COUNT] =
 static const uint32_t kEditSteps[COUNTDOWN_EDIT_DIGITS] = {1U, 10U, 60U, 600U, 3600U, 36000U};
 static const uint8_t kEditCharIndex[COUNTDOWN_EDIT_DIGITS] = {7U, 6U, 4U, 3U, 1U, 0U};
 
-static const char *kHeaderLabel = "COUNTDOWN";
 static const char *kFinishedLine1 = "TIME'S";
 static const char *kFinishedLine2 = "UP";
 static const char *kControlPause = "[PAUSE]";
@@ -97,7 +97,6 @@ static void render_screen(void);
 static void render_idle_screen(void);
 static void render_running_screen(void);
 static void render_finished_screen(void);
-static void draw_header(void);
 static void draw_idle_time_row(void);
 static void draw_presets(void);
 static void draw_preset_label(uint8_t idx);
@@ -144,6 +143,7 @@ void countdown_app_enter(void)
         g_cd.force_redraw = true;
         display_clear_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
         display_flush_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
+        status_bar_force_redraw();
 }
 
 countdown_app_event_t countdown_app_loop(void)
@@ -164,6 +164,7 @@ void countdown_app_hide(void)
         g_cd_visible = false;
         display_clear_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
         display_flush_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
+        status_bar_force_redraw();
 }
 
 void countdown_app_exit(void)
@@ -173,6 +174,7 @@ void countdown_app_exit(void)
         display_clear_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
         display_flush_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
         countdown_reset_state();
+        status_bar_force_redraw();
 }
 
 void countdown_app_background_tick(void)
@@ -417,12 +419,16 @@ static void update_timer(uint32_t now_ms)
 static void render_screen(void)
 {
         uint32_t now_ms = systick_now();
-        if (!g_cd.force_redraw && !(((int32_t)(now_ms - (g_cd.last_refresh_ms + COUNTDOWN_REFRESH_MS))) >= 0))
+        bool allow_refresh = g_cd.force_redraw ||
+                (((int32_t) (now_ms - (g_cd.last_refresh_ms + COUNTDOWN_REFRESH_MS))) >= 0);
+
+        status_bar_render(now_ms, STATUS_BAR_TITLE_COUNTDOWN);
+        if (!allow_refresh)
         {
                 return;
         }
-        display_clear_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
-        draw_header();
+
+        display_clear_rows(STATUS_BAR_HEIGHT, (uint8_t) (DISPLAY_HEIGHT - 1U));
         switch (g_cd.view)
         {
                 case COUNTDOWN_VIEW_IDLE:
@@ -437,7 +443,7 @@ static void render_screen(void)
                 default:
                         break;
         }
-        display_flush_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
+        display_flush_rows(STATUS_BAR_HEIGHT, (uint8_t) (DISPLAY_HEIGHT - 1U));
         g_cd.last_refresh_ms = now_ms;
         g_cd.force_redraw = false;
 }
@@ -457,14 +463,6 @@ static void render_running_screen(void)
 static void render_finished_screen(void)
 {
         draw_finished_message();
-}
-
-static void draw_header(void)
-{
-        display_fill_rect(0U, 0U, DISPLAY_WIDTH, COUNTDOWN_HEADER_HEIGHT, true);
-        uint8_t width = (uint8_t) (strlen(kHeaderLabel) * 8U);
-        uint8_t start_x = (uint8_t) ((DISPLAY_WIDTH > width) ? ((DISPLAY_WIDTH - width) / 2U) : 0U);
-        draw_text(start_x, 0U, kHeaderLabel, false, false);
 }
 
 static void draw_idle_time_row(void)

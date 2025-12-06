@@ -5,6 +5,7 @@
 #include "alarm_app.h"
 #include "countdown_app.h"
 #include "stopwatch_app.h"
+#include "status_bar.h"
 #include <stdbool.h>
 
 typedef enum
@@ -24,6 +25,7 @@ int main(void)
         stopwatch_app_init();
         countdown_app_init();
         alarm_app_init();
+        status_bar_init();
         app_mode_t mode = APP_MODE_CLOCK;
         while (1)
         {

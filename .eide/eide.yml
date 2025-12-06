@@ -48,6 +48,8 @@ virtualFolder:
         - path: User/rtc_ds3231.h
         - path: User/gps_gtu8.c
         - path: User/gps_gtu8.h
+        - path: User/status_bar.c
+        - path: User/status_bar.h
       folders: []
 dependenceList: []
 outDir: build

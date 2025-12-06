@@ -198,22 +198,50 @@ void display_draw_glyph12x24(uint8_t x, uint8_t y, uint8_t glyph_index, bool vis
 
 void display_draw_icon16x16(uint8_t x, uint8_t y, const uint8_t *bitmap, bool inverted)
 {
+    if (inverted) {
+        // 反色模式（选中状态）：依然需要画一个白色背景块
+        fb_fill_rect(x, y, 16U, 16U, true);
+        if (bitmap != NULL) {
+            fb_draw_bitmap_with_color(x, y, 16U, 16U, bitmap, false);
+        }
+    } else {
+        // 正常模式：【关键修改】注释掉下面这行清空背景的代码
+        // fb_fill_rect(x, y, 16U, 16U, false);
+
+        // 这样就变成了“透明叠加”绘制，只画字模中有点的地方
+        if (bitmap != NULL) {
+            fb_draw_bitmap_with_color(x, y, 16U, 16U, bitmap, true);
+        }
+    }
+}
+
+void display_draw_icon24x24(uint8_t x, uint8_t y, const uint8_t *bitmap, bool inverted)
+{
         if (inverted)
         {
-                fb_fill_rect(x, y, 16U, 16U, true);
+                fb_fill_rect(x, y, 24U, 24U, true);
                 if (bitmap != NULL)
                 {
-                        fb_draw_bitmap_with_color(x, y, 16U, 16U, bitmap, false);
+                        fb_draw_bitmap_with_color(x, y, 24U, 24U, bitmap, false);
                 }
         }
         else
         {
-                fb_fill_rect(x, y, 16U, 16U, false);
+                fb_fill_rect(x, y, 24U, 24U, false);
                 if (bitmap != NULL)
                 {
-                        fb_draw_bitmap_with_color(x, y, 16U, 16U, bitmap, true);
+                        fb_draw_bitmap_with_color(x, y, 24U, 24U, bitmap, true);
                 }
         }
+}
+
+void display_draw_bitmap_region(uint8_t x, uint8_t y, uint8_t width, uint8_t height, const uint8_t *bitmap, bool color)
+{
+        if (bitmap == NULL)
+        {
+                return;
+        }
+        fb_draw_bitmap_with_color(x, y, width, height, bitmap, color);
 }
 
 static void lcd_gpio_init(void)

@@ -3,6 +3,7 @@
 #include "fonts.h"
 #include "keypad.h"
 #include "bsp_systick.h"
+#include "status_bar.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
@@ -11,10 +12,10 @@
 #define STOPWATCH_TICK_MS 10U
 #define STOPWATCH_MAX_HOURS 99U
 #define STOPWATCH_MAX_LAPS 32U
-#define STOPWATCH_LAP_VIEW_ROWS 4U
-#define STOPWATCH_MAIN_LAP_ROWS 3U
-#define STOPWATCH_MAIN_TIME_Y 0U
-#define STOPWATCH_MAIN_LAP_START_Y 16U
+#define STOPWATCH_LAP_VIEW_ROWS 3U
+#define STOPWATCH_MAIN_LAP_ROWS 2U
+#define STOPWATCH_MAIN_TIME_Y STATUS_BAR_HEIGHT
+#define STOPWATCH_MAIN_LAP_START_Y (STOPWATCH_MAIN_TIME_Y + 16U)
 
 typedef enum
 {
@@ -107,12 +108,14 @@ void stopwatch_app_enter(void)
         stopwatch_mark_laps_dirty();
         display_clear_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
         display_flush_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
+        status_bar_force_redraw();
 }
 
 void stopwatch_app_exit(void)
 {
         display_clear_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
         display_flush_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
+        status_bar_force_redraw();
 }
 
 void stopwatch_app_background_tick(void)
@@ -233,6 +236,7 @@ static void stopwatch_handle_buttons(uint32_t now_ms)
                 if (g_sw.screen == STOPWATCH_SCREEN_MAIN)
                 {
                         g_sw.screen = STOPWATCH_SCREEN_LAP_VIEW;
+                        g_sw.lap_view_offset = 0U;
                 }
                 else
                 {
@@ -266,18 +270,20 @@ static void stopwatch_update_timer(uint32_t now_ms)
 
 static void stopwatch_update_display(uint32_t now_ms)
 {
-        if (!g_sw.force_redraw && !g_sw.time_dirty && !g_sw.laps_dirty)
+        bool allow_refresh = g_sw.force_redraw || g_sw.time_dirty || g_sw.laps_dirty ||
+                time_reached(now_ms, g_sw.last_refresh_ms + STOPWATCH_REFRESH_MS);
+
+        status_bar_render(now_ms, STATUS_BAR_TITLE_STOPWATCH);
+
+        if (!allow_refresh)
         {
-                if (!time_reached(now_ms, g_sw.last_refresh_ms + STOPWATCH_REFRESH_MS))
-                {
-                        return;
-                }
+                return;
         }
 
         bool full_clear = false;
         if (g_sw.force_redraw)
         {
-                display_clear_rows(0U, DISPLAY_HEIGHT - 1U);
+                display_clear_rows(STATUS_BAR_HEIGHT, (uint8_t) (DISPLAY_HEIGHT - 1U));
                 full_clear = true;
         }
 
@@ -325,11 +331,11 @@ static void stopwatch_render_lap_screen(bool full_clear)
 {
         if (full_clear)
         {
-                display_clear_rows(0U, DISPLAY_HEIGHT - 1U);
+                display_clear_rows(STATUS_BAR_HEIGHT, (uint8_t) (DISPLAY_HEIGHT - 1U));
         }
         for (uint8_t row = 0U; row < STOPWATCH_LAP_VIEW_ROWS; row++)
         {
-                        uint8_t y = (uint8_t) (row * 16U);
+                        uint8_t y = (uint8_t) (STATUS_BAR_HEIGHT + row * 16U);
                         display_clear_rows(y, (uint8_t) (y + 15U));
                         int32_t idx = (int32_t) g_sw.lap_count - 1 - (g_sw.lap_view_offset + row);
                         if (idx >= 0)
@@ -346,7 +352,8 @@ static void stopwatch_draw_time_row(uint8_t y, uint32_t ticks)
         char buffer[12];
         format_time_string(ticks, buffer);
         uint8_t len = (uint8_t) strlen(buffer);
-        uint8_t start_x = (len > 0U && (len * 8U) < DISPLAY_WIDTH) ? (uint8_t) ((DISPLAY_WIDTH - len * 8U) / 2U) : 0U;
+        uint8_t start_x = (len > 0U && (uint16_t) len * 8U < DISPLAY_WIDTH) ?
+                (uint8_t) ((DISPLAY_WIDTH - len * 8U) / 2U) : 0U;
         draw_text(start_x, y, buffer);
         display_flush_rows(y, (uint8_t) (y + 15U));
 }
@@ -431,15 +438,35 @@ static void lap_view_scroll(int8_t delta)
                 g_sw.lap_view_offset = 0U;
                 return;
         }
+        uint8_t max_offset = lap_view_max_offset();
+        if (max_offset == 0U)
+        {
+                if (g_sw.lap_view_offset != 0U)
+                {
+                        g_sw.lap_view_offset = 0U;
+                        stopwatch_mark_laps_dirty();
+                }
+                return;
+        }
         int32_t new_offset = (int32_t) g_sw.lap_view_offset + delta;
-        if (new_offset < 0)
+        if (new_offset > (int32_t) max_offset)
+        {
+                new_offset = (int32_t) max_offset;
+        }
+        else if (new_offset < 0)
         {
                 new_offset = 0;
         }
-        uint8_t max_offset = lap_view_max_offset();
-        if (new_offset > (int32_t) max_offset)
+        if ((uint8_t) new_offset == g_sw.lap_view_offset)
         {
-                new_offset = max_offset;
+                if (delta > 0)
+                {
+                        new_offset = 0;
+                }
+                else if (delta < 0)
+                {
+                        new_offset = (int32_t) max_offset;
+                }
         }
         if ((uint8_t) new_offset != g_sw.lap_view_offset)
         {

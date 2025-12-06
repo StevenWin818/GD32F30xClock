@@ -2,17 +2,18 @@
 #include "bsp_systick.h"
 #include "buzzer.h"
 #include "display.h"
+#include "fonts.h"
 #include "keypad.h"
+#include "status_bar.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
 #define ALARM_REFRESH_MS 120U
 #define ALARM_BLINK_MS 400U
-#define ALARM_HEADER_HEIGHT 16U
-#define ALARM_TIME_ROW_Y 16U
-#define ALARM_STATUS_ROW_Y 32U
-#define ALARM_HINT_ROW_Y 48U
+#define ALARM_TIME_ROW_Y STATUS_BAR_HEIGHT
+#define ALARM_STATUS_ROW_Y (ALARM_TIME_ROW_Y + 16U)
+#define ALARM_HINT_ROW_Y (ALARM_STATUS_ROW_Y + 16U)
 #define ALARM_EDIT_DIGITS 4U
 
 typedef enum
@@ -57,7 +58,6 @@ static void handle_config_k2k3(uint8_t events, bool increment);
 static void handle_ringing_buttons(uint8_t e1, uint8_t e2, uint8_t e3, uint8_t e4);
 static void update_blink(uint32_t now_ms);
 static void render_screen(void);
-static void draw_header(void);
 static void draw_time_row(void);
 static void draw_status_row(void);
 static void draw_hint_row(void);
@@ -88,6 +88,7 @@ void alarm_app_enter(void)
         g_alarm.force_redraw = true;
         display_clear_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
         display_flush_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
+        status_bar_force_redraw();
 }
 
 alarm_app_event_t alarm_app_loop(void)
@@ -109,6 +110,7 @@ void alarm_app_exit(void)
         g_pending_event = ALARM_APP_EVENT_NONE;
         display_clear_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
         display_flush_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
+        status_bar_force_redraw();
 }
 
 void alarm_app_background_tick(void)
@@ -291,12 +293,16 @@ static void update_blink(uint32_t now_ms)
 static void render_screen(void)
 {
         uint32_t now_ms = systick_now();
-        if (!g_alarm.force_redraw && !(((int32_t)(now_ms - (g_alarm.last_refresh_ms + ALARM_REFRESH_MS))) >= 0))
+        bool allow_refresh = g_alarm.force_redraw ||
+                (((int32_t) (now_ms - (g_alarm.last_refresh_ms + ALARM_REFRESH_MS))) >= 0);
+
+        status_bar_render(now_ms, STATUS_BAR_TITLE_ALARM);
+        if (!allow_refresh)
         {
                 return;
         }
-        display_clear_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
-        draw_header();
+
+        display_clear_rows(STATUS_BAR_HEIGHT, (uint8_t) (DISPLAY_HEIGHT - 1U));
         if (g_alarm.screen == ALARM_SCREEN_RINGING)
         {
                 draw_ringing_screen();
@@ -307,18 +313,9 @@ static void render_screen(void)
                 draw_status_row();
                 draw_hint_row();
         }
-        display_flush_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
+        display_flush_rows(STATUS_BAR_HEIGHT, (uint8_t) (DISPLAY_HEIGHT - 1U));
         g_alarm.last_refresh_ms = now_ms;
         g_alarm.force_redraw = false;
-}
-
-static void draw_header(void)
-{
-        display_fill_rect(0U, 0U, DISPLAY_WIDTH, ALARM_HEADER_HEIGHT, true);
-        const char *label = "ALARM";
-        uint8_t width = (uint8_t) (strlen(label) * 8U);
-        uint8_t start_x = (DISPLAY_WIDTH > width) ? (uint8_t) ((DISPLAY_WIDTH - width) / 2U) : 0U;
-        draw_text(start_x, 0U, label, true);
 }
 
 static void draw_time_row(void)

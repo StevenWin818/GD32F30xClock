@@ -473,6 +473,11 @@
               <FileType>1</FileType>
               <FilePath>..\User\stopwatch_app.c</FilePath>
             </File>
+            <File>
+              <FileName>status_bar.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\status_bar.c</FilePath>
+            </File>
           </Files>
         </Group>
       </Groups>

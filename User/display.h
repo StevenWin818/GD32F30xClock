@@ -18,5 +18,7 @@ void display_draw_weekday_text(uint8_t x, uint8_t y, const char *text);
 void display_draw_arrow(uint8_t x, uint8_t y, bool visible);
 void display_draw_glyph12x24(uint8_t x, uint8_t y, uint8_t glyph_index, bool visible);
 void display_draw_icon16x16(uint8_t x, uint8_t y, const uint8_t *bitmap, bool inverted);
+void display_draw_icon24x24(uint8_t x, uint8_t y, const uint8_t *bitmap, bool inverted);
+void display_draw_bitmap_region(uint8_t x, uint8_t y, uint8_t width, uint8_t height, const uint8_t *bitmap, bool color);
 
 #endif /* DISPLAY_H */

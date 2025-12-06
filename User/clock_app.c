@@ -24,6 +24,11 @@
 #define TEMP_SAMPLE_INTERVAL_MS 60000U
 #define TEMP_DISPLAY_WEEKDAY_DURATION_SEC 3U
 #define TEMP_DISPLAY_TEMP_DURATION_SEC 2U
+#define TEMP_SMALL_DIGIT_WIDTH 4U
+#define TEMP_SMALL_DIGIT_SPACING 1U
+#define TEMP_SYMBOL_GAP 2U
+#define TEMP_CELSIUS_WIDTH 12U
+#define TEMP_RIGHT_MARGIN 2U
 
 #define DATE_AREA_Y 0U
 #define DATE_AREA_HEIGHT 16U
@@ -37,18 +42,19 @@
 #define TIME_AREA_FLUSH_START TIME_AREA_Y
 #define TIME_AREA_FLUSH_END (TIME_AREA_Y + TIME_AREA_HEIGHT - 1U)
 #define TIME_CHAR_WIDTH 12U
-#define TIME_CHAR_SPACING 2U
+#define TIME_CHAR_SPACING 0U
 #define TIME_CHAR_COUNT 8U
 
-#define FUNCTION_ROW_HEIGHT 16U
+#define FUNCTION_ROW_HEIGHT 24U
 #define FUNCTION_ROW_Y (TIME_AREA_Y + TIME_AREA_HEIGHT)
-#define FUNCTION_ICON_WIDTH 16U
+#define FUNCTION_ICON_WIDTH 24U
 #define FUNCTION_ICON_COUNT 3U
 #define FUNCTION_ROW_CONTENT_X        0U
 #define FUNCTION_ROW_TOTAL_ICON_WIDTH (FUNCTION_ICON_WIDTH * FUNCTION_ICON_COUNT)
 #define FUNCTION_ROW_CONTENT_WIDTH    DISPLAY_WIDTH
 #define FUNCTION_ROW_AVAILABLE_SPACE (FUNCTION_ROW_CONTENT_WIDTH - FUNCTION_ROW_TOTAL_ICON_WIDTH)
 #define FUNCTION_ROW_GAP (FUNCTION_ROW_AVAILABLE_SPACE / (FUNCTION_ICON_COUNT + 1U))
+#define FUNCTION_ARROW_OFFSET_Y ((FUNCTION_ROW_HEIGHT - 16U) / 2U)
 
 #define TIME_ARROW_Y (TIME_AREA_Y + TIME_CURSOR_OFFSET_Y)
 
@@ -143,12 +149,28 @@ static int16_t g_last_temp_centi = 0;
 static uint32_t g_next_temp_sample_ms = 0U;
 static bool g_last_weekday_display = true;
 
-static const char *kWeekdayText[7] = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"};
+typedef struct
+{
+        const uint8_t *leading0;
+        const uint8_t *leading1;
+        const uint8_t *trailing;
+} weekday_glyph_3_t;
+
+static const weekday_glyph_3_t kWeekdayGlyphs[7] =
+    {
+        {zh_xing_16x16, zh_qi_16x16, zh_yi_16x16},
+        {zh_xing_16x16, zh_qi_16x16, zh_er_16x16},
+        {zh_xing_16x16, zh_qi_16x16, zh_san_16x16},
+        {zh_xing_16x16, zh_qi_16x16, zh_si_16x16},
+        {zh_xing_16x16, zh_qi_16x16, zh_wu_16x16},
+        {zh_xing_16x16, zh_qi_16x16, zh_liu_16x16},
+        {zh_xing_16x16, zh_qi_16x16, zh_ri_16x16}
+};
 static const uint8_t *kFeatureIcons[CLOCK_FEATURE_MAX] =
 {
-        icon_stopwatch_16x16,
-        icon_countdown_16x16,
-        icon_alarm_16x16
+        icon_stopwatch_24x24,
+        icon_countdown_24x24,
+        icon_alarm_24x24
 };
 
 static const int8_t kDateHighlightIndex[DATE_STEP_MAX] = {9, 8, 6, 5, 3, 2, 1, 0};
@@ -209,6 +231,10 @@ static void temperature_task(uint32_t now_ms);
 static bool should_show_weekday(void);
 static void render_temperature_field(void);
 static uint8_t format_temperature_text(char *buffer, size_t length);
+static const uint8_t *lookup_small_temperature_glyph(char ch);
+static uint8_t measure_small_temperature_text(const char *text);
+static uint8_t draw_small_temperature_text(uint8_t x, uint8_t y, const char *text);
+static void render_weekday_glyphs(uint8_t weekday_index);
 
 void clock_app_init(void)
 {
@@ -354,13 +380,21 @@ static void render_date_area(void)
         display_fill_rect(WEEKDAY_COLUMN_X, DATE_AREA_Y, (uint8_t) (DISPLAY_WIDTH - WEEKDAY_COLUMN_X), DATE_AREA_HEIGHT, false);
         if (should_show_weekday())
         {
-                const char *weekday = kWeekdayText[src->weekday % 7U];
-                display_draw_weekday_text(WEEKDAY_COLUMN_X, DATE_AREA_Y, weekday);
+                render_weekday_glyphs(src->weekday);
         }
         else
         {
                 render_temperature_field();
         }
+}
+
+static void render_weekday_glyphs(uint8_t weekday_index)
+{
+        uint8_t idx = (uint8_t) (weekday_index % 7U);
+        const weekday_glyph_3_t *glyph = &kWeekdayGlyphs[idx];
+        display_draw_icon16x16(WEEKDAY_COLUMN_X - 4U, DATE_AREA_Y, glyph->leading0, false);
+        display_draw_icon16x16(WEEKDAY_COLUMN_X +8U , DATE_AREA_Y, glyph->leading1, false);
+        display_draw_icon16x16((uint8_t)(WEEKDAY_COLUMN_X + 20U), DATE_AREA_Y, glyph->trailing, false);
 }
 
 static void render_time_area(void)
@@ -408,12 +442,12 @@ static void render_function_row(void)
         uint8_t y = FUNCTION_ROW_Y;
         display_clear_rows(y, (uint8_t) (y + FUNCTION_ROW_HEIGHT - 1U));
         bool arrow_on = g_ui.cursor_visible && (g_ui.cursor_line == CURSOR_LINE_FUNCTION);
-        display_draw_arrow(CURSOR_COLUMN_X, y, arrow_on);
+        display_draw_arrow(CURSOR_COLUMN_X, (uint8_t) (y + FUNCTION_ARROW_OFFSET_Y), arrow_on);
         uint8_t x = (uint8_t) (FUNCTION_ROW_CONTENT_X + FUNCTION_ROW_GAP);
         for (uint8_t feature = 0U; feature < CLOCK_FEATURE_MAX; feature++)
         {
                 bool inverted = (g_ui.cursor_line == CURSOR_LINE_FUNCTION) && g_ui.cursor_visible && (g_ui.feature_selection == (clock_feature_t) feature);
-                display_draw_icon16x16(x, y, kFeatureIcons[feature], inverted);
+                display_draw_icon24x24(x, y, kFeatureIcons[feature], inverted);
                 x = (uint8_t) (x + FUNCTION_ICON_WIDTH + FUNCTION_ROW_GAP);
         }
 }
@@ -1214,90 +1248,143 @@ static bool should_show_weekday(void)
 
 static void render_temperature_field(void)
 {
-        if (!g_temp_valid)
-        {
-                return;
-        }
         char text[8];
         uint8_t length = format_temperature_text(text, sizeof(text));
         if (length == 0U)
         {
                 return;
         }
-        uint8_t icon_width = 16U;
-        uint8_t icon_spacing = 2U;
-        uint8_t icon_x = (DISPLAY_WIDTH >= icon_width) ? (uint8_t) (DISPLAY_WIDTH - icon_width) : 0U;
-        display_draw_icon16x16(icon_x, DATE_AREA_Y, icon_celsius_16x16, false);
-        if (icon_x <= WEEKDAY_COLUMN_X + icon_spacing)
+        uint8_t numeric_width = measure_small_temperature_text(text);
+        uint8_t total_width = TEMP_CELSIUS_WIDTH;
+        if (numeric_width > 0U)
         {
-                return;
+                total_width = (uint8_t) (numeric_width + TEMP_SYMBOL_GAP + TEMP_CELSIUS_WIDTH);
         }
-        uint8_t available_width = (uint8_t) (icon_x - WEEKDAY_COLUMN_X);
-        if (available_width <= icon_spacing)
+        uint8_t available_start = (DISPLAY_WIDTH > (uint16_t) (TEMP_RIGHT_MARGIN + total_width)) ?
+                (uint8_t) (DISPLAY_WIDTH - TEMP_RIGHT_MARGIN - total_width) : 0U;
+        uint8_t start_x = (available_start > WEEKDAY_COLUMN_X) ? available_start : WEEKDAY_COLUMN_X;
+        uint8_t cursor = start_x;
+        if (numeric_width > 0U)
         {
-                return;
+                cursor = (uint8_t) (cursor + draw_small_temperature_text(cursor, DATE_AREA_Y, text));
+                cursor = (uint8_t) (cursor + TEMP_SYMBOL_GAP);
         }
-        uint8_t max_chars = (uint8_t) (available_width / 8U);
-        if (max_chars == 0U)
-        {
-                return;
-        }
-        uint8_t chars_to_draw = (length > max_chars) ? max_chars : length;
-        uint8_t start_index = (length > chars_to_draw) ? (uint8_t) (length - chars_to_draw) : 0U;
-        uint8_t text_start_x = (uint8_t) (icon_x - icon_spacing - chars_to_draw * 8U);
-        // if (text_start_x >= 8U)
-        // {
-        //         text_start_x = (uint8_t) (text_start_x - 8U);
-        // }
-        // else
-        // {
-        //         text_start_x = WEEKDAY_COLUMN_X;
-        // }
-        for (uint8_t i = 0U; i < chars_to_draw; i++)
-        {
-                display_draw_glyph8x16((uint8_t) (text_start_x + i * 8U), DATE_AREA_Y, text[start_index + i], true);
-        }
+        display_draw_bitmap_region(cursor, DATE_AREA_Y, TEMP_CELSIUS_WIDTH, DATE_AREA_HEIGHT, font12x16_celsius, true);
 }
 
 static uint8_t format_temperature_text(char *buffer, size_t length)
 {
-        if (buffer == NULL || length < 2U)
+        if (buffer == NULL || length < 5U)
         {
                 return 0U;
         }
-        int32_t value = g_last_temp_centi;
-        int32_t rounded = (value >= 0) ? (value + 50) / 100 : (value - 50) / 100;
-        bool negative = rounded < 0;
-        uint32_t magnitude = (uint32_t) (negative ? -rounded : rounded);
-        char temp_storage[8];
-        size_t idx = 0U;
+        if (!g_temp_valid)
+        {
+                buffer[0] = '-';
+                buffer[1] = '-';
+                buffer[2] = '.';
+                buffer[3] = '-';
+                buffer[4] = '\0';
+                return 4U;
+        }
+        bool negative = (g_last_temp_centi < 0);
+        uint16_t magnitude = (uint16_t) (negative ? -g_last_temp_centi : g_last_temp_centi);
+        uint16_t integer_part = magnitude / 100U;
+        uint16_t remainder = magnitude % 100U;
+        uint8_t decimal = (uint8_t) ((remainder + 5U) / 10U);
+        if (decimal >= 10U)
+        {
+                decimal = 0U;
+                integer_part++;
+        }
+        if (integer_part > 999U)
+        {
+                integer_part = 999U;
+        }
+        uint8_t idx = 0U;
         if (negative)
         {
-                temp_storage[idx++] = '-';
+                buffer[idx++] = '-';
         }
-        char digits[6];
-        size_t digit_len = 0U;
+        char temp_digits[4];
+        uint8_t digit_count = 0U;
         do
         {
-                digits[digit_len++] = (char) ('0' + (magnitude % 10U));
-                magnitude /= 10U;
+                temp_digits[digit_count++] = (char) ('0' + (integer_part % 10U));
+                integer_part /= 10U;
         }
-        while (magnitude > 0U && digit_len < ARRAY_SIZE(digits));
-        while (digit_len > 0U)
+        while (integer_part > 0U && digit_count < ARRAY_SIZE(temp_digits));
+        while (digit_count > 0U)
         {
-                temp_storage[idx++] = digits[--digit_len];
+                buffer[idx++] = temp_digits[--digit_count];
         }
-        if ((negative && idx == 1U) || (!negative && idx == 0U))
-        {
-                temp_storage[idx++] = '0';
-        }
-        if (idx >= length)
-        {
-                idx = length - 1U;
-        }
-        memcpy(buffer, temp_storage, idx);
+        buffer[idx++] = '.';
+        buffer[idx++] = (char) ('0' + decimal);
         buffer[idx] = '\0';
-        return (uint8_t) idx;
+        return idx;
+}
+
+static const uint8_t *lookup_small_temperature_glyph(char ch)
+{
+        if (ch >= '0' && ch <= '9')
+        {
+                return font4x16_digits[(uint8_t) (ch - '0')];
+        }
+        if (ch == '.')
+        {
+                return font4x16_digits[FONT4X16_DOT_INDEX];
+        }
+        if (ch == '-')
+        {
+                return font4x16_minus;
+        }
+        return NULL;
+}
+
+static uint8_t measure_small_temperature_text(const char *text)
+{
+        uint8_t glyphs = 0U;
+        for (uint8_t i = 0U; text[i] != '\0'; i++)
+        {
+                if (lookup_small_temperature_glyph(text[i]) != NULL)
+                {
+                        glyphs++;
+                }
+        }
+        if (glyphs == 0U)
+        {
+                return 0U;
+        }
+        return (uint8_t) (glyphs * TEMP_SMALL_DIGIT_WIDTH + (glyphs - 1U) * TEMP_SMALL_DIGIT_SPACING);
+}
+
+static uint8_t draw_small_temperature_text(uint8_t x, uint8_t y, const char *text)
+{
+        uint8_t cursor = x;
+        for (uint8_t i = 0U; text[i] != '\0'; i++)
+        {
+                const uint8_t *glyph = lookup_small_temperature_glyph(text[i]);
+                if (glyph == NULL)
+                {
+                        continue;
+                }
+                display_draw_bitmap_region(cursor, y, TEMP_SMALL_DIGIT_WIDTH, DATE_AREA_HEIGHT, glyph, true);
+                cursor = (uint8_t) (cursor + TEMP_SMALL_DIGIT_WIDTH);
+                bool has_more = false;
+                for (uint8_t j = (uint8_t) (i + 1U); text[j] != '\0'; j++)
+                {
+                        if (lookup_small_temperature_glyph(text[j]) != NULL)
+                        {
+                                has_more = true;
+                                break;
+                        }
+                }
+                if (has_more)
+                {
+                        cursor = (uint8_t) (cursor + TEMP_SMALL_DIGIT_SPACING);
+                }
+        }
+        return (uint8_t) (cursor - x);
 }
 
 static void move_function_selection(int8_t delta)

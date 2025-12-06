@@ -22,6 +22,7 @@ typedef struct
 void rtc_ds3231_init(void);
 bool rtc_ds3231_read_datetime(rtc_datetime_t *dt);
 bool rtc_ds3231_write_datetime(const rtc_datetime_t *dt);
+bool rtc_ds3231_read_temperature(int16_t *temp_centi);
 
 #ifdef __cplusplus
 }

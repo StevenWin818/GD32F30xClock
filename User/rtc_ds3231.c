@@ -222,3 +222,35 @@ bool rtc_ds3231_write_datetime(const rtc_datetime_t *dt)
         i2c_stop();
         return true;
 }
+
+bool rtc_ds3231_read_temperature(int16_t *temp_centi)
+{
+        if (temp_centi == NULL)
+        {
+                return false;
+        }
+        i2c_start();
+        if (!i2c_write_byte((uint8_t) (DS3231_ADDRESS << 1U)))
+        {
+                i2c_stop();
+                return false;
+        }
+        if (!i2c_write_byte(0x11U))
+        {
+                i2c_stop();
+                return false;
+        }
+        i2c_start();
+        if (!i2c_write_byte((uint8_t) ((DS3231_ADDRESS << 1U) | 0x01U)))
+        {
+                i2c_stop();
+                return false;
+        }
+        uint8_t msb = i2c_read_byte(true);
+        uint8_t lsb = i2c_read_byte(false);
+        i2c_stop();
+        int16_t signed_msb = (int16_t) ((int8_t) msb);
+        int16_t quarter = (int16_t) ((signed_msb << 2) | ((lsb >> 6) & 0x03));
+        *temp_centi = (int16_t) (quarter * 25);
+        return true;
+}

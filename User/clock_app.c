@@ -6,8 +6,10 @@
 #include "keypad.h"
 #include "buzzer.h"
 #include "rtc_ds3231.h"
+#include "gps_gtu8.h"
 #include <stdbool.h>
 #include <string.h>
+#include <stddef.h>
 
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 
@@ -18,6 +20,10 @@
 #define CURSOR_TIMEOUT_MS 5000U
 #define RTC_SYNC_INTERVAL_MS 1000U
 #define RTC_SYNC_RETRY_MS 3000U
+#define GPS_SYNC_INTERVAL_MS 7200000UL
+#define TEMP_SAMPLE_INTERVAL_MS 60000U
+#define TEMP_DISPLAY_WEEKDAY_DURATION_SEC 3U
+#define TEMP_DISPLAY_TEMP_DURATION_SEC 2U
 
 #define DATE_AREA_Y 0U
 #define DATE_AREA_HEIGHT 16U
@@ -130,6 +136,12 @@ static uint32_t g_next_second_tick_ms = 0U;
 static clock_app_event_t g_pending_event = CLOCK_APP_EVENT_NONE;
 static bool g_rtc_available = false;
 static uint32_t g_next_rtc_sync_ms = 0U;
+static uint32_t g_next_gps_sync_ms = 0U;
+static bool g_gps_sync_waiting = false;
+static bool g_temp_valid = false;
+static int16_t g_last_temp_centi = 0;
+static uint32_t g_next_temp_sample_ms = 0U;
+static bool g_last_weekday_display = true;
 
 static const char *kWeekdayText[7] = {"MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"};
 static const uint8_t *kFeatureIcons[CLOCK_FEATURE_MAX] =
@@ -192,6 +204,11 @@ static bool time_reached(uint32_t now_ms, uint32_t deadline_ms);
 static void move_function_selection(int8_t delta);
 static void request_feature_launch(clock_feature_t feature);
 static void restore_from_child_app(void);
+static void gps_sync_service(uint32_t now_ms);
+static void temperature_task(uint32_t now_ms);
+static bool should_show_weekday(void);
+static void render_temperature_field(void);
+static uint8_t format_temperature_text(char *buffer, size_t length);
 
 void clock_app_init(void)
 {
@@ -202,6 +219,7 @@ void clock_app_init(void)
         display_init();
         buzzer_init();
         rtc_ds3231_init();
+        gps_gtu8_init();
 
         rtc_datetime_t rtc_dt;
         if (rtc_ds3231_read_datetime(&rtc_dt))
@@ -236,6 +254,12 @@ void clock_app_init(void)
         g_ui.feature_selection = CLOCK_FEATURE_STOPWATCH;
         g_next_second_tick_ms = now_ms + 1000U;
         g_next_rtc_sync_ms = now_ms + (g_rtc_available ? RTC_SYNC_INTERVAL_MS : RTC_SYNC_RETRY_MS);
+        g_next_gps_sync_ms = now_ms;
+        g_gps_sync_waiting = true;
+        g_temp_valid = false;
+        g_last_temp_centi = 0;
+        g_next_temp_sample_ms = now_ms;
+        g_last_weekday_display = should_show_weekday();
         g_pending_event = CLOCK_APP_EVENT_NONE;
 }
 
@@ -246,6 +270,8 @@ clock_app_event_t clock_app_loop(void)
         cursor_timeout_task(now_ms);
         clock_time_task(now_ms);
         rtc_sync_task(now_ms);
+        gps_sync_service(now_ms);
+        temperature_task(now_ms);
         buzzer_task(now_ms);
         update_display(now_ms);
         clock_app_event_t evt = g_pending_event;
@@ -274,6 +300,8 @@ void clock_app_background_tick(void)
         clock_time_task(now_ms);
         buzzer_task(now_ms);
         rtc_sync_task(now_ms);
+        gps_sync_service(now_ms);
+        temperature_task(now_ms);
 }
 
 static bool time_reached(uint32_t now_ms, uint32_t deadline_ms)
@@ -323,8 +351,16 @@ static void render_date_area(void)
                 }
                 display_draw_glyph8x16((uint8_t) (DATE_TEXT_COLUMN_X + i * 8U), DATE_AREA_Y, text[i], visible);
         }
-        const char *weekday = kWeekdayText[src->weekday % 7U];
-        display_draw_weekday_text(WEEKDAY_COLUMN_X, DATE_AREA_Y, weekday);
+        display_fill_rect(WEEKDAY_COLUMN_X, DATE_AREA_Y, (uint8_t) (DISPLAY_WIDTH - WEEKDAY_COLUMN_X), DATE_AREA_HEIGHT, false);
+        if (should_show_weekday())
+        {
+                const char *weekday = kWeekdayText[src->weekday % 7U];
+                display_draw_weekday_text(WEEKDAY_COLUMN_X, DATE_AREA_Y, weekday);
+        }
+        else
+        {
+                render_temperature_field();
+        }
 }
 
 static void render_time_area(void)
@@ -982,6 +1018,12 @@ static void clock_time_task(uint32_t now_ms)
                 }
                 schedule_chime(now_ms);
                 alarm_app_time_update(g_now.year, g_now.month, g_now.day, g_now.hour, g_now.minute, g_now.second);
+                bool show_weekday = should_show_weekday();
+                if (show_weekday != g_last_weekday_display)
+                {
+                        g_last_weekday_display = show_weekday;
+                        mark_date_dirty();
+                }
         }
 }
 
@@ -1007,6 +1049,37 @@ static void rtc_sync_task(uint32_t now_ms)
         {
                 g_rtc_available = false;
         }
+}
+
+static void gps_sync_service(uint32_t now_ms)
+{
+        gps_gtu8_poll();
+        if (!g_gps_sync_waiting && time_reached(now_ms, g_next_gps_sync_ms))
+        {
+                g_gps_sync_waiting = true;
+        }
+        rtc_datetime_t gps_dt;
+        if (!gps_gtu8_take_fix(&gps_dt))
+        {
+                return;
+        }
+        if (!g_gps_sync_waiting)
+        {
+                return;
+        }
+        apply_rtc_datetime(now_ms, &gps_dt);
+        if (rtc_ds3231_write_datetime(&gps_dt))
+        {
+                g_rtc_available = true;
+                g_next_rtc_sync_ms = now_ms + RTC_SYNC_INTERVAL_MS;
+        }
+        else
+        {
+                g_rtc_available = false;
+                g_next_rtc_sync_ms = now_ms + RTC_SYNC_RETRY_MS;
+        }
+        g_gps_sync_waiting = false;
+        g_next_gps_sync_ms = now_ms + GPS_SYNC_INTERVAL_MS;
 }
 
 static void apply_rtc_datetime(uint32_t now_ms, const rtc_datetime_t *rtc_dt)
@@ -1083,6 +1156,148 @@ static void schedule_chime(uint32_t now_ms)
         {
                 buzzer_start_timed(LONG_BEEP_MS, now_ms);
         }
+}
+
+static void temperature_task(uint32_t now_ms)
+{
+        if (g_next_temp_sample_ms == 0U)
+        {
+                g_next_temp_sample_ms = now_ms;
+        }
+        if (!time_reached(now_ms, g_next_temp_sample_ms))
+        {
+                return;
+        }
+        g_next_temp_sample_ms = now_ms + TEMP_SAMPLE_INTERVAL_MS;
+        int16_t temp_centi = 0;
+        if (rtc_ds3231_read_temperature(&temp_centi))
+        {
+                bool changed = (!g_temp_valid) || (temp_centi != g_last_temp_centi);
+                g_temp_valid = true;
+                g_last_temp_centi = temp_centi;
+                if (changed)
+                {
+                        mark_date_dirty();
+                }
+        }
+        else if (g_temp_valid)
+        {
+                g_temp_valid = false;
+                mark_date_dirty();
+        }
+}
+
+static bool should_show_weekday(void)
+{
+        if (!g_temp_valid)
+        {
+                return true;
+        }
+        uint8_t weekday_span = TEMP_DISPLAY_WEEKDAY_DURATION_SEC;
+        uint8_t temp_span = TEMP_DISPLAY_TEMP_DURATION_SEC;
+        uint8_t cycle = (uint8_t) (weekday_span + temp_span);
+        if (cycle == 0U)
+        {
+                return true;
+        }
+        if (weekday_span == 0U)
+        {
+                return false;
+        }
+        if (temp_span == 0U)
+        {
+                return true;
+        }
+        uint8_t phase = (uint8_t) (g_now.second % cycle);
+        return phase < weekday_span;
+}
+
+static void render_temperature_field(void)
+{
+        if (!g_temp_valid)
+        {
+                return;
+        }
+        char text[8];
+        uint8_t length = format_temperature_text(text, sizeof(text));
+        if (length == 0U)
+        {
+                return;
+        }
+        uint8_t icon_width = 16U;
+        uint8_t icon_spacing = 2U;
+        uint8_t icon_x = (DISPLAY_WIDTH >= icon_width) ? (uint8_t) (DISPLAY_WIDTH - icon_width) : 0U;
+        display_draw_icon16x16(icon_x, DATE_AREA_Y, icon_celsius_16x16, false);
+        if (icon_x <= WEEKDAY_COLUMN_X + icon_spacing)
+        {
+                return;
+        }
+        uint8_t available_width = (uint8_t) (icon_x - WEEKDAY_COLUMN_X);
+        if (available_width <= icon_spacing)
+        {
+                return;
+        }
+        uint8_t max_chars = (uint8_t) (available_width / 8U);
+        if (max_chars == 0U)
+        {
+                return;
+        }
+        uint8_t chars_to_draw = (length > max_chars) ? max_chars : length;
+        uint8_t start_index = (length > chars_to_draw) ? (uint8_t) (length - chars_to_draw) : 0U;
+        uint8_t text_start_x = (uint8_t) (icon_x - icon_spacing - chars_to_draw * 8U);
+        // if (text_start_x >= 8U)
+        // {
+        //         text_start_x = (uint8_t) (text_start_x - 8U);
+        // }
+        // else
+        // {
+        //         text_start_x = WEEKDAY_COLUMN_X;
+        // }
+        for (uint8_t i = 0U; i < chars_to_draw; i++)
+        {
+                display_draw_glyph8x16((uint8_t) (text_start_x + i * 8U), DATE_AREA_Y, text[start_index + i], true);
+        }
+}
+
+static uint8_t format_temperature_text(char *buffer, size_t length)
+{
+        if (buffer == NULL || length < 2U)
+        {
+                return 0U;
+        }
+        int32_t value = g_last_temp_centi;
+        int32_t rounded = (value >= 0) ? (value + 50) / 100 : (value - 50) / 100;
+        bool negative = rounded < 0;
+        uint32_t magnitude = (uint32_t) (negative ? -rounded : rounded);
+        char temp_storage[8];
+        size_t idx = 0U;
+        if (negative)
+        {
+                temp_storage[idx++] = '-';
+        }
+        char digits[6];
+        size_t digit_len = 0U;
+        do
+        {
+                digits[digit_len++] = (char) ('0' + (magnitude % 10U));
+                magnitude /= 10U;
+        }
+        while (magnitude > 0U && digit_len < ARRAY_SIZE(digits));
+        while (digit_len > 0U)
+        {
+                temp_storage[idx++] = digits[--digit_len];
+        }
+        if ((negative && idx == 1U) || (!negative && idx == 0U))
+        {
+                temp_storage[idx++] = '0';
+        }
+        if (idx >= length)
+        {
+                idx = length - 1U;
+        }
+        memcpy(buffer, temp_storage, idx);
+        buffer[idx] = '\0';
+        return (uint8_t) idx;
 }
 
 static void move_function_selection(int8_t delta)

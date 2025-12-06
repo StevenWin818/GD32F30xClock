@@ -17,5 +17,6 @@ extern const uint8_t font12x24_digits[11][FONT12X24_BYTES];
 extern const uint8_t icon_stopwatch_16x16[32];
 extern const uint8_t icon_alarm_16x16[32];
 extern const uint8_t icon_countdown_16x16[32];
+extern const uint8_t icon_celsius_16x16[32];
 
 #endif /* FONTS_H */

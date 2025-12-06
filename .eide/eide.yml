@@ -21,6 +21,7 @@ virtualFolder:
         - path: Firmware/GD32F30x_standard_peripheral/Source/gd32f30x_rcu.c
         - path: Firmware/GD32F30x_standard_peripheral/Source/gd32f30x_gpio.c
         - path: Firmware/GD32F30x_standard_peripheral/Source/gd32f30x_misc.c
+        - path: Firmware/GD32F30x_standard_peripheral/Source/gd32f30x_usart.c
       folders: []
     - name: User
       files:
@@ -45,6 +46,8 @@ virtualFolder:
         - path: User/stopwatch_app.h
         - path: User/rtc_ds3231.c
         - path: User/rtc_ds3231.h
+        - path: User/gps_gtu8.c
+        - path: User/gps_gtu8.h
       folders: []
 dependenceList: []
 outDir: build

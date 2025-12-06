@@ -45,12 +45,15 @@
 #define TIME_CHAR_SPACING 0U
 #define TIME_CHAR_COUNT 8U
 
-#define FUNCTION_ROW_HEIGHT 24U
-#define FUNCTION_ROW_Y (TIME_AREA_Y + TIME_AREA_HEIGHT)
-#define FUNCTION_ICON_WIDTH 24U
+#define FUNCTION_ICON_SMALL_WIDTH 16U
+#define FUNCTION_ICON_SMALL_HEIGHT 16U
+#define FUNCTION_ICON_LARGE_WIDTH 24U
+#define FUNCTION_ICON_LARGE_HEIGHT 24U
 #define FUNCTION_ICON_COUNT 3U
+#define FUNCTION_ROW_HEIGHT FUNCTION_ICON_LARGE_HEIGHT
+#define FUNCTION_ROW_Y (TIME_AREA_Y + TIME_AREA_HEIGHT)
 #define FUNCTION_ROW_CONTENT_X        0U
-#define FUNCTION_ROW_TOTAL_ICON_WIDTH (FUNCTION_ICON_WIDTH * FUNCTION_ICON_COUNT)
+#define FUNCTION_ROW_TOTAL_ICON_WIDTH (FUNCTION_ICON_SMALL_WIDTH * FUNCTION_ICON_COUNT)
 #define FUNCTION_ROW_CONTENT_WIDTH    DISPLAY_WIDTH
 #define FUNCTION_ROW_AVAILABLE_SPACE (FUNCTION_ROW_CONTENT_WIDTH - FUNCTION_ROW_TOTAL_ICON_WIDTH)
 #define FUNCTION_ROW_GAP (FUNCTION_ROW_AVAILABLE_SPACE / (FUNCTION_ICON_COUNT + 1U))
@@ -166,11 +169,17 @@ static const weekday_glyph_3_t kWeekdayGlyphs[7] =
         {zh_xing_16x16, zh_qi_16x16, zh_liu_16x16},
         {zh_xing_16x16, zh_qi_16x16, zh_ri_16x16}
 };
-static const uint8_t *kFeatureIcons[CLOCK_FEATURE_MAX] =
+typedef struct
 {
-        icon_stopwatch_24x24,
-        icon_countdown_24x24,
-        icon_alarm_24x24
+        const uint8_t *icon16;
+        const uint8_t *icon24;
+} feature_icon_assets_t;
+
+static const feature_icon_assets_t kFeatureIcons[CLOCK_FEATURE_MAX] =
+{
+        {icon_stopwatch_16x16, icon_stopwatch_24x24},
+        {icon_countdown_16x16, icon_countdown_24x24},
+        {icon_alarm_16x16, icon_alarm_24x24}
 };
 
 static const int8_t kDateHighlightIndex[DATE_STEP_MAX] = {9, 8, 6, 5, 3, 2, 1, 0};
@@ -446,9 +455,29 @@ static void render_function_row(void)
         uint8_t x = (uint8_t) (FUNCTION_ROW_CONTENT_X + FUNCTION_ROW_GAP);
         for (uint8_t feature = 0U; feature < CLOCK_FEATURE_MAX; feature++)
         {
-                bool inverted = (g_ui.cursor_line == CURSOR_LINE_FUNCTION) && g_ui.cursor_visible && (g_ui.feature_selection == (clock_feature_t) feature);
-                display_draw_icon24x24(x, y, kFeatureIcons[feature], inverted);
-                x = (uint8_t) (x + FUNCTION_ICON_WIDTH + FUNCTION_ROW_GAP);
+                bool selected = (g_ui.cursor_line == CURSOR_LINE_FUNCTION) && g_ui.cursor_visible && (g_ui.feature_selection == (clock_feature_t) feature);
+                uint8_t icon_width = selected ? FUNCTION_ICON_LARGE_WIDTH : FUNCTION_ICON_SMALL_WIDTH;
+                uint8_t icon_height = selected ? FUNCTION_ICON_LARGE_HEIGHT : FUNCTION_ICON_SMALL_HEIGHT;
+                uint8_t draw_y = (uint8_t) (y + FUNCTION_ROW_HEIGHT - icon_height);
+                uint8_t draw_x = x;
+                if (selected && icon_width > FUNCTION_ICON_SMALL_WIDTH)
+                {
+                        uint8_t delta = (uint8_t) ((icon_width - FUNCTION_ICON_SMALL_WIDTH) / 2U);
+                        draw_x = (x > delta) ? (uint8_t) (x - delta) : 0U;
+                }
+                const feature_icon_assets_t *icons = &kFeatureIcons[feature];
+                if (selected)
+                {
+                        if (icons->icon24 != NULL)
+                        {
+                                display_draw_icon24x24(draw_x, draw_y, icons->icon24, false);
+                        }
+                }
+                else if (icons->icon16 != NULL)
+                {
+                        display_draw_icon16x16(draw_x, draw_y, icons->icon16, false);
+                }
+                x = (uint8_t) (x + FUNCTION_ICON_SMALL_WIDTH + FUNCTION_ROW_GAP);
         }
 }
 

@@ -8,6 +8,9 @@
 #define FONT12X16_BYTES 24U
 #define FONT12X24_BYTES 36U
 #define ICON24X24_BYTES 72U
+#define TIME_UP_BITMAP_WIDTH 96U
+#define TIME_UP_BITMAP_HEIGHT 24U
+#define TIME_UP_BITMAP_BYTES ((TIME_UP_BITMAP_WIDTH * TIME_UP_BITMAP_HEIGHT) / 8U)
 
 #define FONT4X16_DIGIT_COUNT 12U
 #define FONT4X16_COLON_INDEX 10U
@@ -48,5 +51,6 @@ extern const uint8_t zh_san_16x16[32];
 extern const uint8_t zh_si_16x16[32];
 extern const uint8_t zh_wu_16x16[32];
 extern const uint8_t zh_liu_16x16[32];
+extern const uint8_t time_up_bitmap_96x24[TIME_UP_BITMAP_BYTES];
 
 #endif /* FONTS_H */

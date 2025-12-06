@@ -56,8 +56,6 @@ static const countdown_preset_t kPresets[COUNTDOWN_PRESET_COUNT] =
 static const uint32_t kEditSteps[COUNTDOWN_EDIT_DIGITS] = {1U, 10U, 60U, 600U, 3600U, 36000U};
 static const uint8_t kEditCharIndex[COUNTDOWN_EDIT_DIGITS] = {7U, 6U, 4U, 3U, 1U, 0U};
 
-static const char *kFinishedLine1 = "TIME'S";
-static const char *kFinishedLine2 = "UP";
 static const char *kControlPause = "[PAUSE]";
 static const char *kControlStart = "[START]";
 static const char *kControlCancel = "[CANCEL]";
@@ -584,17 +582,6 @@ static void draw_large_time_string(uint32_t seconds)
         }
 }
 
-static void draw_centered_text(uint8_t y, const char *text, bool inverted)
-{
-        uint8_t width = measure_text_width(text);
-        uint8_t start_x = (uint8_t) ((DISPLAY_WIDTH > width) ? ((DISPLAY_WIDTH - width) / 2U) : 0U);
-        if (inverted)
-        {
-                        display_fill_rect(0U, y, DISPLAY_WIDTH, 16U, true);
-        }
-        draw_text(start_x, y, text, inverted ? false : true, !inverted);
-}
-
 static void format_time_string(uint32_t seconds, char *buffer)
 {
         if (seconds > COUNTDOWN_MAX_SECONDS)
@@ -828,8 +815,10 @@ static uint8_t draw_bracket(uint8_t x, uint8_t y, bool left, bool color)
 
 static void draw_finished_message(void)
 {
-        draw_centered_text(COUNTDOWN_TIME_ROW_Y, kFinishedLine1, true);
-        draw_centered_text(COUNTDOWN_PRESET_TOP_Y, kFinishedLine2, false);
+        uint8_t start_x = (DISPLAY_WIDTH > TIME_UP_BITMAP_WIDTH) ?
+                (uint8_t) ((DISPLAY_WIDTH - TIME_UP_BITMAP_WIDTH) / 2U + 12U) : 0U;
+        display_draw_bitmap_region(start_x, COUNTDOWN_TIME_ROW_Y,
+                TIME_UP_BITMAP_WIDTH, TIME_UP_BITMAP_HEIGHT, time_up_bitmap_96x24, true);
 }
 
 static void request_hide(void)

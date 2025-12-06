@@ -370,10 +370,17 @@ static void draw_hint_row(void)
 
 static void draw_ringing_screen(void)
 {
-        display_fill_rect(0U, ALARM_TIME_ROW_Y, DISPLAY_WIDTH, 48U, true);
-        draw_text(16U, ALARM_TIME_ROW_Y, "ALARM", true);
-        draw_text(8U, (uint8_t) (ALARM_TIME_ROW_Y + 16U), "RINGING", true);
-        draw_text(4U, (uint8_t) (ALARM_TIME_ROW_Y + 32U), "PRESS KEY", true);
+        uint8_t start_x = (DISPLAY_WIDTH > TIME_UP_BITMAP_WIDTH) ?
+                (uint8_t) ((DISPLAY_WIDTH - TIME_UP_BITMAP_WIDTH) / 2U + 12U) : 0U;
+        display_draw_bitmap_region(start_x, ALARM_TIME_ROW_Y,
+                TIME_UP_BITMAP_WIDTH, TIME_UP_BITMAP_HEIGHT, time_up_bitmap_96x24, true);
+
+        // const char *prompt = "PRESS KEY";
+        // uint8_t prompt_width = (uint8_t) (strlen(prompt) * 8U);
+        // uint8_t prompt_x = (DISPLAY_WIDTH > prompt_width) ?
+        //         (uint8_t) ((DISPLAY_WIDTH - prompt_width) / 2U) : 0U;
+        // uint8_t prompt_y = (uint8_t) (ALARM_TIME_ROW_Y + TIME_UP_BITMAP_HEIGHT + 4U);
+        // draw_text(prompt_x, prompt_y, prompt, false);
 }
 
 static void draw_text(uint8_t x, uint8_t y, const char *text, bool inverted)

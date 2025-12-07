@@ -245,4 +245,4 @@ targets:
         bin: ""
         interface: cmsis-dap
         target: stm32f3x
-    uploader: OpenOCD
+    uploader: JLink

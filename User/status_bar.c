@@ -15,15 +15,16 @@
 
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 
-#define STATUS_BAR_TIME_SAMPLE_MS 500U
-#define STATUS_BAR_TEMP_SAMPLE_MS 5000U
-#define STATUS_BAR_LEFT_MARGIN 2U
-#define STATUS_BAR_RIGHT_MARGIN 2U
-#define STATUS_BAR_DIGIT_WIDTH 4U
-#define STATUS_BAR_DIGIT_SPACING 1U
-#define STATUS_BAR_TEMP_SYMBOL_GAP 2U
-#define STATUS_BAR_CELSIUS_WIDTH 12U
+#define STATUS_BAR_TIME_SAMPLE_MS 500U   // 每 500ms 采样一次时间
+#define STATUS_BAR_TEMP_SAMPLE_MS 5000U  // 每 5000ms 采样一次温度
+#define STATUS_BAR_LEFT_MARGIN 2U        // 状态栏左侧边距
+#define STATUS_BAR_RIGHT_MARGIN 2U       // 状态栏右侧边距
+#define STATUS_BAR_DIGIT_WIDTH 4U        // 小数字宽度（时间/温度）
+#define STATUS_BAR_DIGIT_SPACING 1U      // 小数字间距
+#define STATUS_BAR_TEMP_SYMBOL_GAP 2U    // 温度符号间距
+#define STATUS_BAR_CELSIUS_WIDTH 12U     // 摄氏度符号宽度
 
+// 状态栏内部状态
 typedef struct
 {
         rtc_datetime_t datetime;
@@ -39,6 +40,8 @@ typedef struct
         bool force_redraw;
 } status_bar_state_t;
 
+
+// 状态栏内部状态
 static status_bar_state_t s_bar =
 {
         .last_title = STATUS_BAR_TITLE_MAX
@@ -60,6 +63,7 @@ static const uint8_t *lookup_small_glyph(char ch);
 static uint8_t measure_small_text(const char *text);
 static uint8_t draw_small_text(uint8_t x, const char *text);
 
+// 标题位图定义
 static const uint8_t *const kStopwatchGlyphs[] = {zh_miao_16x16, zh_biao_16x16};
 static const uint8_t *const kCountdownGlyphs[] = {zh_dao_16x16, zh_ji_16x16, zh_shi_16x16};
 static const uint8_t *const kAlarmGlyphs[] = {zh_nao_16x16, zh_zhong_16x16};
@@ -81,6 +85,7 @@ static const status_bar_title_def_t kTitleDefs[STATUS_BAR_TITLE_MAX] =
 
 void status_bar_init(void)
 {
+        /* 初始化状态栏模块，清空缓存并强制下一次绘制 */
         memset(&s_bar, 0, sizeof(s_bar));
         s_bar.last_title = STATUS_BAR_TITLE_MAX;
         s_bar.force_redraw = true;
@@ -88,11 +93,13 @@ void status_bar_init(void)
 
 void status_bar_force_redraw(void)
 {
+        /* 外部调用，可强制在下一次 render 时完全重绘状态栏 */
         s_bar.force_redraw = true;
 }
 
 void status_bar_render(uint32_t now_ms, status_bar_title_t title)
 {
+        /* 渲染入口：周期性更新采样并根据变化判断是否需要重绘 */
         update_samples(now_ms);
         if (!needs_redraw(now_ms, title))
         {
@@ -111,6 +118,7 @@ static bool time_reached(uint32_t now_ms, uint32_t deadline_ms)
         return ((int32_t) (now_ms - deadline_ms)) >= 0;
 }
 
+// 更新采样：从 RTC 采集当前时间与温度（有间隔采样，避免总是读取硬件）
 static void update_samples(uint32_t now_ms)
 {
         if (!s_bar.time_valid || time_reached(now_ms, s_bar.next_time_sample_ms))
@@ -173,6 +181,7 @@ static bool needs_redraw(uint32_t now_ms, status_bar_title_t title)
         return false;
 }
 
+// 绘制整个状态栏（时间、标题、温度）
 static void draw_frame(status_bar_title_t title)
 {
         display_fill_rect(0U, 0U, DISPLAY_WIDTH, STATUS_BAR_HEIGHT, true);
@@ -253,6 +262,7 @@ static void format_time_string(char *buffer, size_t length)
         buffer[5] = '\0';
 }
 
+// 格式化温度字符串
 static void format_temperature_string(char *buffer, size_t length)
 {
         if (length < 2U)
@@ -303,6 +313,7 @@ static void format_temperature_string(char *buffer, size_t length)
         buffer[idx] = '\0';
 }
 
+// 查找小字体位图
 static const uint8_t *lookup_small_glyph(char ch)
 {
         if (ch >= '0' && ch <= '9')
@@ -324,6 +335,7 @@ static const uint8_t *lookup_small_glyph(char ch)
         return NULL;
 }
 
+// 测量小字体文本宽度
 static uint8_t measure_small_text(const char *text)
 {
         uint8_t glyphs = 0U;
@@ -341,6 +353,7 @@ static uint8_t measure_small_text(const char *text)
         return (uint8_t) (glyphs * STATUS_BAR_DIGIT_WIDTH + (glyphs - 1U) * STATUS_BAR_DIGIT_SPACING);
 }
 
+// 绘制小字体文本
 static uint8_t draw_small_text(uint8_t x, const char *text)
 {
         uint8_t cursor = x;

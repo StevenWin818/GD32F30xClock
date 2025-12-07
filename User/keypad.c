@@ -5,9 +5,10 @@
 /*
  * keypad.c
  * ----------
- * 按键处理：按键去抖、短按/长按识别和长按重复
- * - 通过 polling 定时采样实现防抖
- * - 支持短按/长按事件上报
+ * 按键驱动实现：
+ * - 基于定时轮询采样（KEPAD_SAMPLE_MS）实现防抖
+ * - 支持短按/长按的检测与长按重复上报
+ * - 按键事件通过 `g_keypad[].events` 缓存，由 `keypad_take_events` 取出并清零
  */
 
 #define KEYPAD_GPIO GPIOA
@@ -41,11 +42,13 @@ static const uint16_t kKeypadPins[KEYPAD_COUNT] =
         GPIO_PIN_3
 };
 
+/* 检查时间是否到达（now_ms >= deadline_ms） */
 static bool time_reached(uint32_t now_ms, uint32_t deadline_ms)
 {
         return ((int32_t)(now_ms - deadline_ms)) >= 0;
 }
 
+/* 初始化按键：配置 GPIO, 初始化状态变量 */
 void keypad_init(void)
 {
         uint32_t pins = kKeypadPins[0] | kKeypadPins[1] | kKeypadPins[2] | kKeypadPins[3];
@@ -64,6 +67,7 @@ void keypad_init(void)
         g_keypad_ready = true;
 }
 
+/* 采样任务：由主循环周期性调用，将按键状态更新到事件位并处理短/长按 */
 void keypad_task(uint32_t now_ms)
 {
         if (!g_keypad_ready)
@@ -120,6 +124,7 @@ void keypad_task(uint32_t now_ms)
         }
 }
 
+/* 获取并返回指定按键事件（短按/长按），调用后清除该按键的事件位 */
 uint8_t keypad_take_events(keypad_button_t id)
 {
         if (id >= KEYPAD_COUNT)

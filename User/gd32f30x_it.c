@@ -45,6 +45,7 @@ OF SUCH DAMAGE.
     \param[out] none
     \retval     none
 */
+/* 非屏蔽中断处理（NMI） - 平台保留或用于调试 */
 void NMI_Handler(void)
 {
 }
@@ -55,9 +56,10 @@ void NMI_Handler(void)
     \param[out] none
     \retval     none
 */
+/* HardFault：发生严重错误（例如执行非法指令）时进入死循环以便调试 */
 void HardFault_Handler(void)
 {
-    /* if Hard Fault exception occurs, go to infinite loop */
+    /* 当发生 HardFault 时停机，便于在调试器中查看原因 */
     while (1){
     }
 }
@@ -68,9 +70,10 @@ void HardFault_Handler(void)
     \param[out] none
     \retval     none
 */
+/* Memory Management Fault：内存访问错误（例如 MPU 访问违规） */
 void MemManage_Handler(void)
 {
-    /* if Memory Manage exception occurs, go to infinite loop */
+    /* 进入死循环以便调试 */
     while (1){
     }
 }
@@ -81,9 +84,9 @@ void MemManage_Handler(void)
     \param[out] none
     \retval     none
 */
+/* BusFault：总线错误（例如非法外设访问） */
 void BusFault_Handler(void)
 {
-    /* if Bus Fault exception occurs, go to infinite loop */
     while (1){
     }
 }
@@ -94,9 +97,9 @@ void BusFault_Handler(void)
     \param[out] none
     \retval     none
 */
+/* UsageFault：错误使用（例如未对齐访问、除 0 等） */
 void UsageFault_Handler(void)
 {
-    /* if Usage Fault exception occurs, go to infinite loop */
     while (1){
     }
 }
@@ -107,6 +110,7 @@ void UsageFault_Handler(void)
     \param[out] none
     \retval     none
 */
+/* SVC/Supervisor Call：在 RTOS 或特权调用时使用（此处通常为空） */
 void SVC_Handler(void)
 {
 }
@@ -117,6 +121,7 @@ void SVC_Handler(void)
     \param[out] none
     \retval     none
 */
+/* Debug Monitor：调试监视器中断（通常保留） */
 void DebugMon_Handler(void)
 {
 }
@@ -127,6 +132,7 @@ void DebugMon_Handler(void)
     \param[out] none
     \retval     none
 */
+/* PendSV：在上下文切换/延迟处理机制中使用（此处保留） */
 void PendSV_Handler(void)
 {
 }
@@ -137,6 +143,7 @@ void PendSV_Handler(void)
     \param[out] none
     \retval     none
 */
+/* SysTick Handler：每 1ms 调度，执行 systick_on_interrupt 并驱动按键采样 */
 void SysTick_Handler(void)
 {
     systick_on_interrupt();

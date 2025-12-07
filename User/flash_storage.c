@@ -184,36 +184,36 @@ bool flash_storage_save(const flash_storage_blob_t *blob)
     bool have_cur = find_latest_blob(&cur_addr, &cur);
     uint32_t target_addr = have_cur && (cur_addr == g_region.slot_a_addr) ? g_region.slot_b_addr : g_region.slot_a_addr;
 
-    /* Recompute and write the record with incremented version */
+    /* 准备下一个 blob */
     flash_storage_blob_t next;
     memcpy(&next, blob, sizeof(next));
     next.magic = STORAGE_MAGIC;
     next.version = have_cur ? (cur.version + 1U) : 1U;
-    /* compute crc */
+    /* 计算 CRC */
     const uint32_t *words_ptr = (const uint32_t *)&next;
     const size_t crc_word_count = (sizeof(flash_storage_blob_t) / 4U) - 1U;
     const size_t total_word_count = sizeof(flash_storage_blob_t) / 4U;
     next.crc = compute_crc32(words_ptr, crc_word_count);
 
-    /* Erase target page */
+    /* 擦除目标页 */
     if (page_erase(target_addr) != FMC_READY)
     {
         return false;
     }
 
-    /* write word by word */
+    /* 按字写入 */
     const uint32_t *pwords = (const uint32_t *)&next;
     if (write_words(target_addr, pwords, total_word_count) != FMC_READY)
     {
         return false;
     }
 
-    /* verify written data by reading back and validating CRC */
+    /* 验证写入数据，通过读取回并校验 CRC */
     flash_storage_blob_t verify;
     if (!read_blob_from_addr(target_addr, &verify))
     {
         return false;
     }
-    /* success */
+    /* 成功 */
     return true;
 }

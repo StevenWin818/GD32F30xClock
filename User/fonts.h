@@ -1,6 +1,13 @@
 #ifndef FONTS_H
 #define FONTS_H
 
+/*
+ * fonts.h
+ * -------
+ * 字库声明：常用字体和图标位图数据的声明（在 fonts.c 中定义）
+ * 说明：位图数组均为 const，可直接从 display 层引用。
+ */
+
 #include <stdint.h>
 
 #define FONT4X16_BYTES 8U

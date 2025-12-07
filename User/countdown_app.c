@@ -88,19 +88,27 @@ static countdown_app_event_t g_pending_event = COUNTDOWN_APP_EVENT_NONE;
 static bool g_cd_visible = false;
 static bool g_cd_alert_request = false;
 
+/* 状态重置、按键处理和渲染相关的静态函数声明（在文件内实现） */
 static void countdown_reset_state(void);
+/* 处理按键事件（K1/K2/K3/K4） */
 static void handle_buttons(uint32_t now_ms);
+/* 空闲显示状态下按键处理：K1 编辑/开始，K2/K3 切换选择 */
 static void handle_idle_k1(uint8_t events, uint32_t now_ms);
 static void handle_idle_k2k3(uint8_t events, bool is_increment);
+/* 运行中按键处理：K1 暂停/恢复，K2/K3 切换控制 */
 static void handle_running_k1(uint8_t events, uint32_t now_ms);
 static void handle_running_k2k3(bool move_next);
+/* 结束状态下的按键处理 */
 static void handle_finished_events(uint8_t e1, uint8_t e2, uint8_t e3, uint8_t e4);
+/* 光标闪烁与定时器更新函数 */
 static void update_blink(uint32_t now_ms);
 static void update_timer(uint32_t now_ms);
+/* 页面绘制函数：入口 render_screen 根据 view 调用三大视图（idle/running/finished） */
 static void render_screen(void);
 static void render_idle_screen(void);
 static void render_running_screen(void);
 static void render_finished_screen(void);
+/* 绘制辅助函数（时间行、预置、控制等） */
 static void draw_idle_time_row(void);
 static void draw_presets(void);
 static void draw_preset_label(uint8_t idx);
@@ -111,26 +119,31 @@ static void draw_finished_message(void);
 static void draw_small_time_string(uint8_t y, bool highlighted);
 static void draw_large_time_string(uint32_t seconds);
 static void format_time_string(uint32_t seconds, char *buffer);
+/* 交互与编辑相关函数 */
 static void move_selection(int8_t delta);
 static void move_control_selection(int8_t delta);
 static void enter_edit_mode(void);
 static void exit_edit_mode(void);
 static void adjust_current_digit(int8_t direction);
+/* 倒计时控制（开始/取消/完成/快速启动） */
 static void start_countdown(uint32_t now_ms, uint32_t seconds);
 static void cancel_countdown(void);
 static void finish_countdown(uint32_t now_ms);
 static void quick_start(uint8_t preset_index, uint32_t now_ms);
+/* 文本测量/绘制辅助 */
 static uint8_t measure_text_width(const char *text);
 static void draw_text(uint8_t x, uint8_t y, const char *text, bool color, bool clear_bg);
 static uint8_t draw_special_char(uint8_t x, uint8_t y, char ch, bool color, bool clear_bg);
 static uint8_t draw_apostrophe(uint8_t x, uint8_t y, bool color);
 static uint8_t draw_bracket(uint8_t x, uint8_t y, bool left, bool color);
+/* 控制页面隐藏和结束确认 */
 static void request_hide(void);
 static void acknowledge_finished(void);
 static void acknowledge_and_exit(void);
 
 void countdown_app_init(void)
 {
+        /* 初始化倒计时模块（在主程序启动时调用） */
         memset(&g_cd, 0, sizeof(g_cd));
         g_cd.selection_index = 0U;
         g_cd.blink_on = true;
@@ -143,6 +156,7 @@ void countdown_app_init(void)
 
 void countdown_app_enter(void)
 {
+        /* 进入倒计时界面：设置可见并强制重绘 */
         g_cd_visible = true;
         g_cd.force_redraw = true;
         display_clear_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
@@ -152,6 +166,7 @@ void countdown_app_enter(void)
 
 countdown_app_event_t countdown_app_loop(void)
 {
+        /* 倒计时主循环：处理按键、定时与绘制 */
         uint32_t now_ms = systick_now();
         handle_buttons(now_ms);
         update_blink(now_ms);
@@ -165,6 +180,7 @@ countdown_app_event_t countdown_app_loop(void)
 
 void countdown_app_hide(void)
 {
+        /* 隐藏倒计时界面（保留状态，仅隐藏显示） */
         g_cd_visible = false;
         display_clear_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
         display_flush_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
@@ -173,6 +189,7 @@ void countdown_app_hide(void)
 
 void countdown_app_exit(void)
 {
+        /* 退出倒计时界面：停止蜂鸣器，清屏并重置状态 */
         g_cd_visible = false;
         buzzer_stop();
         display_clear_rows(0U, (uint8_t) (DISPLAY_HEIGHT - 1U));
@@ -183,7 +200,8 @@ void countdown_app_exit(void)
 
 void countdown_app_background_tick(void)
 {
-        if (g_cd_visible)
+    /* 后台 tick：在界面不可见时仍更新倒计时与蜂鸣器 */
+    if (g_cd_visible)
         {
                 return;
         }
@@ -194,6 +212,7 @@ void countdown_app_background_tick(void)
 
 bool countdown_app_should_show_alert(void)
 {
+        /* 若倒计时已到，返回 true 让主循环显示警报界面 */
         return g_cd_alert_request;
 }
 

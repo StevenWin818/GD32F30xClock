@@ -24,52 +24,53 @@
 
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 
-#define DISPLAY_REFRESH_MS 200U
-#define BLINK_INTERVAL_MS 400U
-#define SHORT_BEEP_MS 50U
-#define LONG_BEEP_MS 300U
-#define CURSOR_TIMEOUT_MS 5000U
-#define RTC_SYNC_INTERVAL_MS 1000U
-#define RTC_SYNC_RETRY_MS 3000U
-#define GPS_SYNC_INTERVAL_MS 7200000UL
-#define TEMP_SAMPLE_INTERVAL_MS 60000U
-#define TEMP_DISPLAY_WEEKDAY_DURATION_SEC 3U
-#define TEMP_DISPLAY_TEMP_DURATION_SEC 2U
-#define TEMP_SMALL_DIGIT_WIDTH 4U
-#define TEMP_SMALL_DIGIT_SPACING 1U
-#define TEMP_SYMBOL_GAP 2U
-#define TEMP_CELSIUS_WIDTH 12U
-#define TEMP_RIGHT_MARGIN 2U
+#define DISPLAY_REFRESH_MS 200U                 // 界面刷新间隔
+#define BLINK_INTERVAL_MS 400U                  // 光标闪烁间隔
+#define SHORT_BEEP_MS 50U                       // 短按提示音时长
+#define LONG_BEEP_MS 300U                       // 长按提示音时长
+#define CURSOR_TIMEOUT_MS 5000U                 // 光标超时隐藏
+#define RTC_SYNC_INTERVAL_MS 1000U              // RTC 同步间隔
+#define RTC_SYNC_RETRY_MS 3000U                 // RTC 同步重试间隔
+#define GPS_SYNC_INTERVAL_MS 7200000UL          // GPS 同步间隔（2 小时）
+#define TEMP_SAMPLE_INTERVAL_MS 60000U          // 温度采样间隔
+#define TEMP_DISPLAY_WEEKDAY_DURATION_SEC 3U    // 显示星期持续时间
+#define TEMP_DISPLAY_TEMP_DURATION_SEC 2U       // 显示温度持续时间
+#define TEMP_SMALL_DIGIT_WIDTH 4U               // 小数字宽度
+#define TEMP_SMALL_DIGIT_SPACING 1U             // 小数字间距
+#define TEMP_SYMBOL_GAP 2U                      // 温度符号间距
+#define TEMP_CELSIUS_WIDTH 12U                  // 摄氏度符号宽度
+#define TEMP_RIGHT_MARGIN 2U                    // 右侧边距
+#define TIME_ZONE_OFFSET 8                      // 时区偏移（东八区）
 
-#define DATE_AREA_Y 0U
-#define DATE_AREA_HEIGHT 16U
-#define CURSOR_COLUMN_X 0U
-#define DATE_TEXT_COLUMN_X 8U
-#define WEEKDAY_COLUMN_X (8U * 12U)
+#define DATE_AREA_Y 0U                          // 日期区域 Y 坐标
+#define DATE_AREA_HEIGHT 16U                    // 日期区域高度
+#define CURSOR_COLUMN_X 0U                      // 光标 X 坐标
+#define DATE_TEXT_COLUMN_X 8U                   // 日期文本 X 坐标
+#define WEEKDAY_COLUMN_X (8U * 12U)             // 星期文本 X 坐标
 
-#define TIME_AREA_HEIGHT 20U
-#define TIME_AREA_Y DATE_AREA_HEIGHT + 4U
-#define TIME_CURSOR_OFFSET_Y ((TIME_AREA_HEIGHT - 16U) / 2U)
-#define TIME_AREA_FLUSH_START TIME_AREA_Y
-#define TIME_AREA_FLUSH_END (TIME_AREA_Y + TIME_AREA_HEIGHT - 1U)
-#define TIME_CHAR_WIDTH 12U
-#define TIME_CHAR_SPACING 0U
-#define TIME_CHAR_COUNT 8U
+#define TIME_AREA_HEIGHT 20U                    // 时间区域高度
+#define TIME_AREA_Y DATE_AREA_HEIGHT + 4U       // 时间区域 Y 坐标
+#define TIME_CURSOR_OFFSET_Y ((TIME_AREA_HEIGHT - 16U) / 2U)  // 时间光标偏移 Y
+#define TIME_AREA_FLUSH_START TIME_AREA_Y       // 时间区域刷新起始行
+#define TIME_AREA_FLUSH_END (TIME_AREA_Y + TIME_AREA_HEIGHT - 1U) // 时间区域刷新结束行
+#define TIME_CHAR_WIDTH 12U                     // 时间字符宽度
+#define TIME_CHAR_SPACING 0U                    // 时间字符间距
+#define TIME_CHAR_COUNT 8U                      // 时间字符数量
 
-#define FUNCTION_ICON_SMALL_WIDTH 16U
-#define FUNCTION_ICON_SMALL_HEIGHT 16U
-#define FUNCTION_ICON_LARGE_WIDTH 24U
-#define FUNCTION_ICON_LARGE_HEIGHT 24U
-#define FUNCTION_ICON_COUNT 4U
-#define FUNCTION_ROW_HEIGHT FUNCTION_ICON_LARGE_HEIGHT
-#define FUNCTION_ROW_Y (TIME_AREA_Y + TIME_AREA_HEIGHT)
-#define FUNCTION_ROW_CONTENT_X        0U
+#define FUNCTION_ICON_SMALL_WIDTH 16U           // 小图标宽度
+#define FUNCTION_ICON_SMALL_HEIGHT 16U          // 小图标高度
+#define FUNCTION_ICON_LARGE_WIDTH 24U           // 大图标宽度
+#define FUNCTION_ICON_LARGE_HEIGHT 24U          // 大图标高度   
+#define FUNCTION_ICON_COUNT 4U                  // 功能图标数量
+#define FUNCTION_ROW_HEIGHT FUNCTION_ICON_LARGE_HEIGHT  // 功能行高度
+#define FUNCTION_ROW_Y (TIME_AREA_Y + TIME_AREA_HEIGHT) // 功能行 Y 坐标
+#define FUNCTION_ROW_CONTENT_X        0U         // 功能行内容起始 X 坐标
 #define FUNCTION_ROW_TOTAL_ICON_WIDTH (FUNCTION_ICON_SMALL_WIDTH * FUNCTION_ICON_COUNT)
 #define FUNCTION_ROW_CONTENT_WIDTH    DISPLAY_WIDTH
 #define FUNCTION_ROW_AVAILABLE_SPACE (FUNCTION_ROW_CONTENT_WIDTH - FUNCTION_ROW_TOTAL_ICON_WIDTH)
 #define FUNCTION_ROW_GAP (FUNCTION_ROW_AVAILABLE_SPACE / (FUNCTION_ICON_COUNT + 1U))
 #define FUNCTION_ARROW_OFFSET_Y ((FUNCTION_ROW_HEIGHT - 16U) / 2U)
-#define TIME_OFFSET_Y 0U
+#define TIME_OFFSET_Y 0U                          // 时间行 Y 偏移
 #define TIME_ARROW_Y (DATE_AREA_HEIGHT + TIME_OFFSET_Y)
 
 #define YEAR_MIN 2000U
@@ -89,14 +90,14 @@ typedef enum
         CLOCK_FEATURE_ALARM,
         CLOCK_FEATURE_SETTINGS,
         CLOCK_FEATURE_MAX
-} clock_feature_t;
+} clock_feature_t;// 功能枚举
 
 typedef enum
 {
         UI_MODE_VIEW = 0,
         UI_MODE_EDIT_DATE,
         UI_MODE_EDIT_TIME
-} ui_mode_t;
+} ui_mode_t;// 界面模式枚举
 
 typedef enum
 {
@@ -109,7 +110,7 @@ typedef enum
         DATE_STEP_YEAR_HUNDREDS,
         DATE_STEP_YEAR_THOUSANDS,
         DATE_STEP_MAX
-} date_step_t;
+} date_step_t;// 日期步骤枚举
 
 typedef enum
 {
@@ -119,7 +120,7 @@ typedef enum
         TIME_STEP_HOUR_ONES,
         TIME_STEP_HOUR_TENS,
         TIME_STEP_MAX
-} time_step_t;
+} time_step_t;// 时间步骤枚举
 
 typedef struct
 {
@@ -149,7 +150,7 @@ typedef struct
         bool cursor_visible;
         uint32_t last_cursor_activity_ms;
         clock_feature_t feature_selection;
-} ui_state_t;
+} ui_state_t; // 界面状态结构体
 
 static clock_datetime_t g_now;
 static ui_state_t g_ui;
@@ -622,6 +623,7 @@ static void refresh_cursor_indicator_line(cursor_line_t line)
         display_flush_rows(y, (uint8_t) (y + height - 1U));
 }
 
+// 记录光标活动时间并确保光标可见
 static void cursor_record_activity(uint32_t now_ms)
 {
         g_ui.last_cursor_activity_ms = now_ms;
@@ -633,6 +635,7 @@ static void cursor_record_activity(uint32_t now_ms)
         }
 }
 
+// 光标超时隐藏任务
 static void cursor_timeout_task(uint32_t now_ms)
 {
         if (g_ui.mode != UI_MODE_VIEW)
@@ -901,9 +904,10 @@ static void advance_edit_step(void)
         }
 }
 
+// 调整日期字段的值（根据方向增减）
 static void adjust_date_field(int8_t direction)
 {
-        clock_datetime_t *dt = &g_ui.edit_datetime;
+        clock_datetime_t *dt = &g_ui.edit_datetime;//调整日期字段的值（根据方向增减）
         int32_t value;
         switch (g_ui.date_step)
         {
@@ -1025,6 +1029,7 @@ static void add_minutes(clock_datetime_t *dt, int32_t delta)
         dt->minute = (uint8_t) total;
 }
 
+// 增加或减少小时数，并处理日期进位
 static void add_hours(clock_datetime_t *dt, int32_t delta)
 {
         int32_t total = (int32_t) dt->hour + delta;
@@ -1176,49 +1181,65 @@ static void rtc_sync_task(uint32_t now_ms)
                 g_rtc_available = false;
         }
 }
-
 static void gps_sync_service(uint32_t now_ms)
 {
-        if (!settings_app_is_gps_sync_enabled())
-        {
-                g_gps_sync_waiting = false;
-                g_next_gps_sync_ms = now_ms;
-                return;
-        }
-                /* 若 GPS 同步被设置为关闭，则跳过轮询与写入 */
-                if (!settings_app_is_gps_sync_enabled())
-                {
-                        g_gps_sync_waiting = false;
-                        g_next_gps_sync_ms = now_ms;
-                        return;
-                }
-                gps_gtu8_poll();
-                if (!g_gps_sync_waiting && time_reached(now_ms, g_next_gps_sync_ms))
-        {
-                g_gps_sync_waiting = true;
-        }
-        rtc_datetime_t gps_dt;
-        if (!gps_gtu8_take_fix(&gps_dt))
-        {
-                return;
-        }
-        if (!g_gps_sync_waiting)
-        {
-                return;
-        }
-        apply_rtc_datetime(now_ms, &gps_dt);
-        if (rtc_ds3231_write_datetime(&gps_dt))
-        {
-                g_rtc_available = true;
-                g_next_rtc_sync_ms = now_ms + RTC_SYNC_INTERVAL_MS;
-        }
-        else
-        {
-                g_rtc_available = false;
-                g_next_rtc_sync_ms = now_ms + RTC_SYNC_RETRY_MS;
-        }
+    /* 若 GPS 同步被设置为关闭，则跳过轮询与写入 */
+    if (!settings_app_is_gps_sync_enabled()) {
         g_gps_sync_waiting = false;
-        g_next_gps_sync_ms = now_ms + GPS_SYNC_INTERVAL_MS;
+        g_next_gps_sync_ms = now_ms;
+        return;
+    }
+
+    gps_gtu8_poll();
+
+    /* 检查是否到达同步时间窗口 */
+    if (!g_gps_sync_waiting && time_reached(now_ms, g_next_gps_sync_ms)) {
+        g_gps_sync_waiting = true;
+    }
+
+    /* 尝试获取 GPS 定位数据 (这里获取的是 UTC 时间) */
+    rtc_datetime_t gps_rtc_dt;
+    if (!gps_gtu8_take_fix(&gps_rtc_dt)) {
+        return;
+    }
+
+    /* 如果没在等待同步窗口，只轮询不处理数据 */
+    if (!g_gps_sync_waiting) {
+        return;
+    }
+
+    /* -----------------------------------------------------
+       新增逻辑：利用 clock_app 现有的算法处理 UTC+8
+       ----------------------------------------------------- */
+
+    // 1. 将 RTC 格式 (rtc_datetime_t) 转为 App 内部格式 (clock_datetime_t)
+    //    以便使用 add_hours 函数
+    clock_datetime_t temp_dt;
+    convert_rtc_to_clock_datetime(&temp_dt, &gps_rtc_dt);
+
+    // 2. 复用现有的 add_hours 函数增加 8 小时
+    //    这个函数会自动处理 23:00 + 8 -> 次日 07:00 以及月底/年底进位
+    add_hours(&temp_dt, TIME_ZONE_OFFSET);
+
+    // 3. 将计算后的北京时间转回 RTC 格式
+    convert_clock_to_rtc_datetime(&gps_rtc_dt, &temp_dt);
+
+    /* ----------------------------------------------------- */
+
+    /* 更新显示 */
+    apply_rtc_datetime(now_ms, &gps_rtc_dt);
+
+    /* 写入硬件 RTC (DS3231) */
+    if (rtc_ds3231_write_datetime(&gps_rtc_dt)) {
+        g_rtc_available    = true;
+        g_next_rtc_sync_ms = now_ms + RTC_SYNC_INTERVAL_MS;
+    } else {
+        g_rtc_available    = false;
+        g_next_rtc_sync_ms = now_ms + RTC_SYNC_RETRY_MS;
+    }
+
+    g_gps_sync_waiting = false;
+    g_next_gps_sync_ms = now_ms + GPS_SYNC_INTERVAL_MS;
 }
 
 static void apply_rtc_datetime(uint32_t now_ms, const rtc_datetime_t *rtc_dt)

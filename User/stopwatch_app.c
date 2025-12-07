@@ -64,23 +64,28 @@ typedef struct
 static stopwatch_context_t g_sw;
 static stopwatch_app_event_t g_pending_event = STOPWATCH_APP_EVENT_NONE;
 
+/* 时间检查辅助 */
 static bool time_reached(uint32_t now_ms, uint32_t deadline_ms);
+/* 秒表重置/按钮处理/控制 */
 static void stopwatch_reset_all(uint32_t now_ms);
 static void stopwatch_handle_buttons(uint32_t now_ms);
 static void stopwatch_toggle_running(uint32_t now_ms);
 static void stopwatch_add_lap(void);
 static void stopwatch_clear_laps(void);
+/* 更新与渲染 */
 static void stopwatch_update_timer(uint32_t now_ms);
 static void stopwatch_update_display(uint32_t now_ms);
 static void stopwatch_force_full_redraw(void);
 static void stopwatch_mark_time_dirty(void);
 static void stopwatch_mark_laps_dirty(void);
 static void stopwatch_render_lap_screen(bool full_clear);
+/* 绘制与格式化 */
 static void stopwatch_draw_time_row(uint8_t y, uint32_t ticks);
 static void stopwatch_draw_lap_rows_main(void);
 static void draw_text(uint8_t x, uint8_t y, const char *text);
 static void format_time_string(uint32_t ticks, char *buffer);
 static void draw_lap_entry(uint8_t x, uint8_t y, uint8_t lap_number, uint32_t ticks);
+/* lap view scroll helpers */
 static void lap_view_scroll(int8_t delta);
 static uint8_t lap_view_max_offset(void);
 

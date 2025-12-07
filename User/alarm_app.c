@@ -14,9 +14,13 @@
 /*
  * alarm_app.c
  * -------------
- * 闹钟应用程序：负责设置闹钟、触发闹钟警报与处理相应按键
- * - 支持编辑闹钟时间、启用/禁用
- * - 支持响铃时的确认/关闭
+ * 闹钟应用程序：负责闹钟的设置、显示、触发、响铃与按键处理。
+ * 功能要点：
+ * - 编辑闹钟时间（小时、分钟），支持十位/个位的增减
+ * - 开关闹钟启用状态
+ * - 响铃时可以确认或关闭，并在后台仍保持蜂鸣器/响铃处理
+ * - 配合 settings_app 将当前闹钟设置写入 flash（通过 flash_storage）以实现掉电保持
+ * - 以简洁的状态机组织显示与输入行为
  */
 
 #define ALARM_REFRESH_MS 120U
@@ -60,10 +64,23 @@ typedef struct
         uint32_t last_trigger_token;
 } alarm_state_t;
 
+/*
+ * g_alarm: 当前闹钟模块的运行时状态
+ * - config 保存持久化配置
+ * - screen 表明当前显示的页面（配置/响铃）
+ * - selection_index/editing/edit_index 用于界面编辑操作
+ * - blink_on/last_blink_ms 用于控制编辑光标闪烁
+ * - force_redraw 标记是否强制刷新屏幕
+ */
 static alarm_state_t g_alarm;
 static alarm_app_event_t g_pending_event = ALARM_APP_EVENT_NONE;
 static bool g_alarm_visible = false;
 
+/*
+ * kEditCharIndex[] 映射：
+ * 编辑位（edit_index）对应要闪烁的字符在字符缓冲区的位置。
+ * 例如：编辑分钟的个位时，edit_index=0，对应字符索引 4（"HH:MM"）
+ */
 static const uint8_t kEditCharIndex[ALARM_EDIT_DIGITS] = {4U, 3U, 1U, 0U};
 
 /* 重置闹钟内部状态（默认时间/关闭闹钟等） */
@@ -105,7 +122,12 @@ static uint32_t make_day_token(uint16_t year, uint8_t month, uint8_t day);
 /* 将当前闹钟状态与设置保存到 flash 的辅助函数 */
 static void alarm_save_state_to_flash(void);
 
-/* 将当前闹钟与设置写入 flash 的实现 */
+/*
+ * alarm_save_state_to_flash:
+ * - 组装 flash_storage_blob_t 并写入闪存
+ * - 保存 settings 中的 hourly_chime、gps_sync，以及闹钟的 hour/minute/enabled
+ * - 使用 flash_storage_save() 完成实际写入
+ */
 static void alarm_save_state_to_flash(void)
 {
         flash_storage_blob_t blob;
@@ -121,7 +143,11 @@ static void alarm_save_state_to_flash(void)
 
 void alarm_app_init(void)
 {
-        /* 初始化闹钟模块（内部状态） */
+        /*
+         * alarm_app_init:
+         * - 初始化闹钟子系统，需要在系统启动或模块重置时调用
+         * - 通过 alarm_reset_state 将状态恢复为默认值
+         */
         alarm_reset_state();
         g_pending_event = ALARM_APP_EVENT_NONE;
         g_alarm_visible = false;
@@ -129,7 +155,11 @@ void alarm_app_init(void)
 
 void alarm_app_enter(void)
 {
-        /* 进入闹钟界面：标记显示可见，触发全屏重绘 */
+        /*
+         * alarm_app_enter:
+         * - 设置显示状态并请求一次全屏重绘
+         * - 清屏（防止旧内容残留）并强制重绘状态栏
+         */
         g_alarm_visible = true;
         g_alarm.alert_request = false;
         g_alarm.force_redraw = true;
@@ -140,7 +170,12 @@ void alarm_app_enter(void)
 
 alarm_app_event_t alarm_app_loop(void)
 {
-        /* 主循环：处理按键、闪烁与绘制；返回事件给主程序 */
+        /*
+         * alarm_app_loop:
+         * - 模块的主循环函数，在主循环中被周期调用
+         * - 调用按键、闪烁、界面渲染与 buzzer 管理函数
+         * - 返回可能的事件（例如 EXIT）给主程序
+         */
         uint32_t now_ms = systick_now();
         handle_buttons(now_ms);
         update_blink(now_ms);
@@ -153,7 +188,10 @@ alarm_app_event_t alarm_app_loop(void)
 
 void alarm_app_exit(void)
 {
-        /* 退出闹钟界面：取消警报并清屏 */
+        /*
+         * alarm_app_exit:
+         * - 当离开页面时调用：停止响铃、清屏并通知需要重绘状态栏
+         */
         g_alarm_visible = false;
         acknowledge_alert();
         g_pending_event = ALARM_APP_EVENT_NONE;
@@ -164,7 +202,10 @@ void alarm_app_exit(void)
 
 void alarm_app_background_tick(void)
 {
-    /* 后台 tick（由主循环周期性调用）：在非显示状态下仍需播放蜂鸣器音效 */
+/*
+ * alarm_app_background_tick:
+ * - 在界面不可见时，仍需要维持 buzzer 的任务以保证响铃播放的连贯性
+ */
     if (!g_alarm_visible && g_alarm.alert_active)
         {
                 buzzer_task(systick_now());
@@ -173,7 +214,12 @@ void alarm_app_background_tick(void)
 
 void alarm_app_time_update(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute, uint8_t second)
 {
-    /* 时间更新（由时钟模块驱动）：检测闹钟时刻并触发响铃 */
+/*
+ * alarm_app_time_update:
+ * - 接收当前日期和时间，并判断是否达到闹钟设置时间触发响铃
+ * - 条件：闹钟启用 && 闹钟未处于响铃状态 && 小时/分钟匹配 && 秒==0
+ * - 使用 `last_trigger_token` 避免一天内重复触发
+ */
     if (!g_alarm.config.enabled || g_alarm.alert_active)
         {
                 return;
@@ -205,6 +251,11 @@ void alarm_app_clear_alert_request(void)
         g_alarm.alert_request = false;
 }
 
+/*
+ * alarm_reset_state:
+ * - 将模块状态复位为初始默认值（07:00, disabled）
+ * - 用于初始化或重置闹钟模块
+ */
 static void alarm_reset_state(void)
 {
         uint32_t now_ms = systick_now();
@@ -225,6 +276,10 @@ static void alarm_reset_state(void)
         g_alarm.last_trigger_token = 0U;
 }
 
+/*
+ * handle_buttons: 读取并处理所有物理按键事件
+ * - 根据当前屏幕（配置或响铃）分发到不同的按键处理逻辑
+ */
 static void handle_buttons(uint32_t now_ms)
 {
         uint8_t e1 = keypad_take_events(KEYPAD_K1);
@@ -257,6 +312,11 @@ static void handle_buttons(uint32_t now_ms)
         }
 }
 
+/*
+ * handle_config_k1:
+ * - K1 用于进入/退出编辑和在编辑时切换编辑位
+ * - K1 在状态行被选中时切换闹钟启用/禁用
+ */
 static void handle_config_k1(uint8_t events, uint32_t now_ms)
 {
         bool short_press = (events & KEYPAD_EVENT_SHORT) != 0U;
@@ -296,6 +356,10 @@ static void handle_config_k1(uint8_t events, uint32_t now_ms)
         }
 }
 
+/*
+ * handle_config_k2k3:
+ * - K2/K3 用于在配置行间移动或在编辑时增加/减少当前位的值
+ */
 static void handle_config_k2k3(uint8_t events, bool increment)
 {
         if ((events & (KEYPAD_EVENT_SHORT | KEYPAD_EVENT_LONG)) == 0U)
@@ -310,6 +374,10 @@ static void handle_config_k2k3(uint8_t events, bool increment)
         move_selection(increment ? 1 : -1);
 }
 
+/*
+ * handle_ringing_buttons:
+ * - 响铃时任意按键可停止闹钟；K4 也会触发退出页面事件
+ */
 static void handle_ringing_buttons(uint8_t e1, uint8_t e2, uint8_t e3, uint8_t e4)
 {
         if ((e1 | e2 | e3 | e4) == 0U)
@@ -324,6 +392,10 @@ static void handle_ringing_buttons(uint8_t e1, uint8_t e2, uint8_t e3, uint8_t e
         }
 }
 
+/*
+ * update_blink:
+ * - 管理编辑光标的闪烁时序（编辑时 blink_on 按 ALARM_BLINK_MS 切换）
+ */
 static void update_blink(uint32_t now_ms)
 {
         if (!g_alarm.editing)
@@ -341,6 +413,10 @@ static void update_blink(uint32_t now_ms)
         g_alarm.force_redraw = true;
 }
 
+/*
+ * render_screen:
+ * - 在必要的时候进行界面刷新，避免频繁重绘以节省 CPU
+ */
 static void render_screen(void)
 {
         uint32_t now_ms = systick_now();
@@ -369,6 +445,10 @@ static void render_screen(void)
         g_alarm.force_redraw = false;
 }
 
+/*
+ * draw_time_row:
+ * - 绘制闹钟时间字符串（居中显示），并在编辑位控制闪烁
+ */
 static void draw_time_row(void)
 {
         char buffer[6];
@@ -402,6 +482,10 @@ static void draw_time_row(void)
         }
 }
 
+/*
+ * draw_status_row:
+ * - 绘制代表启用/禁用状态的中文图标组
+ */
 static void draw_status_row(void)
 {
         display_draw_arrow(ALARM_ARROW_COLUMN_X, ALARM_STATUS_ARROW_Y, g_alarm.selection_index == 1U);
@@ -420,6 +504,10 @@ static void draw_status_row(void)
         }
 }
 
+/*
+ * draw_ringing_screen:
+ * - 响铃界面的图形绘制（提示用户按键或显示铃声 icon）
+ */
 static void draw_ringing_screen(void)
 {
         uint8_t start_x = (DISPLAY_WIDTH > TIME_UP_BITMAP_WIDTH) ?
@@ -436,6 +524,10 @@ static void draw_ringing_screen(void)
 }
 
 
+/*
+ * format_time_string:
+ * - 将当前闹钟时间格式化成 "HH:MM" 字符串（含终止符）
+ */
 static void format_time_string(char *buffer)
 {
         buffer[0] = (char) ('0' + (g_alarm.config.hour / 10U));
@@ -446,6 +538,10 @@ static void format_time_string(char *buffer)
         buffer[5] = '\0';
 }
 
+/*
+ * move_selection:
+ * - 在可选行（时间/状态）之间移动选择索引，并保证边界
+ */
 static void move_selection(int8_t delta)
 {
         int32_t next = (int32_t) g_alarm.selection_index + delta;
@@ -468,6 +564,10 @@ static void move_selection(int8_t delta)
         }
 }
 
+/*
+ * enter_edit_mode:
+ * - 进入编辑状态，初始化编辑位和闪烁计时
+ */
 static void enter_edit_mode(uint32_t now_ms)
 {
         g_alarm.editing = true;
@@ -476,6 +576,10 @@ static void enter_edit_mode(uint32_t now_ms)
         g_alarm.last_blink_ms = now_ms;
 }
 
+/*
+ * exit_edit_mode:
+ * - 退出编辑状态，恢复常显显示
+ */
 static void exit_edit_mode(void)
 {
         g_alarm.editing = false;
@@ -483,6 +587,10 @@ static void exit_edit_mode(void)
         g_alarm.blink_on = true;
 }
 
+/*
+ * adjust_current_digit:
+ * - 根据当前编辑位调整小时/分钟的相应位（支持个位/十位）
+ */
 static void adjust_current_digit(int8_t direction)
 {
         if (!g_alarm.editing)
@@ -510,6 +618,10 @@ static void adjust_current_digit(int8_t direction)
         g_alarm.last_trigger_token = 0U;
 }
 
+/*
+ * adjust_hour:
+ * - 增减小时值，并在变更后持久化保存
+ */
 static void adjust_hour(int8_t delta)
 {
         int32_t value = (int32_t) g_alarm.config.hour + delta;
@@ -526,6 +638,10 @@ static void adjust_hour(int8_t delta)
         alarm_save_state_to_flash();
 }
 
+/*
+ * adjust_minute:
+ * - 增减分钟值，并在变更后持久化保存
+ */
 static void adjust_minute(int8_t delta)
 {
         int32_t value = (int32_t) g_alarm.config.minute + delta;
@@ -542,6 +658,10 @@ static void adjust_minute(int8_t delta)
         alarm_save_state_to_flash();
 }
 
+/*
+ * toggle_enabled:
+ * - 切换闹钟启用状态，禁用时会停止响铃；更改后保存
+ */
 static void toggle_enabled(void)
 {
         g_alarm.config.enabled = !g_alarm.config.enabled;
@@ -557,7 +677,10 @@ static void toggle_enabled(void)
 
 void alarm_app_get_config(uint8_t *hour, uint8_t *minute, bool *enabled)
 {
-        /* 获取当前闹钟配置，用于外部保存或显示 */
+        /*
+         * alarm_app_get_config:
+         * - 将当前闹钟配置（hour/minute/enabled）输出给外部调用者
+         */
         if (hour) *hour = g_alarm.config.hour;
         if (minute) *minute = g_alarm.config.minute;
         if (enabled) *enabled = g_alarm.config.enabled;
@@ -565,12 +688,19 @@ void alarm_app_get_config(uint8_t *hour, uint8_t *minute, bool *enabled)
 
 void alarm_app_apply_config(uint8_t hour, uint8_t minute, bool enabled)
 {
-        /* 将外部读取到的配置应用到当前闹钟状态 */
+        /*
+         * alarm_app_apply_config:
+         * - 设置由外部读取/保存的闹钟配置到模块状态
+         */
         g_alarm.config.hour = hour;
         g_alarm.config.minute = minute;
         g_alarm.config.enabled = enabled;
 }
 
+/*
+ * acknowledge_alert:
+ * - 当响铃被用户确认时停用响铃状态，并回到配置界面
+ */
 static void acknowledge_alert(void)
 {
         if (!g_alarm.alert_active)
@@ -585,6 +715,10 @@ static void acknowledge_alert(void)
         buzzer_stop();
 }
 
+/*
+ * make_day_token:
+ * - 生成一个简单的日期 token（仅包含年/月/日）用于避免一天里重复触发
+ */
 static uint32_t make_day_token(uint16_t year, uint8_t month, uint8_t day)
 {
         return ((uint32_t) year << 9) | ((uint32_t) month << 5) | (uint32_t) day;

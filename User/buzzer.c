@@ -5,7 +5,10 @@
 /*
  * buzzer.c
  * ---------
- * 蜂鸣器控制：支持有时长蜂鸣与方波连续蜂鸣
+ * 蜂鸣器控制实现：
+ * - 支持一次性定时蜂鸣（buzzer_start_timed），以及连续方波蜂鸣（buzzer_start_continuous）
+ * - 使用 `buzzer_task(now_ms)` 在主循环中维持方波切换与到期停止
+ * - API 提供状态检测 `buzzer_is_active`
  */
 
 #define BUZZER_GPIO GPIOA
@@ -26,11 +29,13 @@ typedef struct
 
 static buzzer_state_t s_buzzer = {0};
 
+/* 简单的时间比较辅助，避免 uint32 溢出比较问题 */
 static bool time_reached(uint32_t now_ms, uint32_t deadline_ms)
 {
         return ((int32_t)(now_ms - deadline_ms)) >= 0;
 }
 
+/* 初始化蜂鸣器硬件（GPIO 配置） */
 void buzzer_init(void)
 {
         if (s_buzzer.initialized)
@@ -51,6 +56,7 @@ void buzzer_init(void)
         s_buzzer.initialized = true;
 }
 
+/* 启动一次性蜂鸣，持续 `duration_ms` 毫秒 */
 void buzzer_start_timed(uint32_t duration_ms, uint32_t now_ms)
 {
         if (duration_ms == 0U)
@@ -68,6 +74,7 @@ void buzzer_start_timed(uint32_t duration_ms, uint32_t now_ms)
         s_buzzer.deadline_ms = now_ms + duration_ms;
 }
 
+/* 启动持续方波蜂鸣（每 `BUZZER_SQUARE_INTERVAL_MS` 切换一次） */
 void buzzer_start_continuous(void)
 {
         gpio_bit_set(BUZZER_GPIO, BUZZER_PIN);
@@ -79,6 +86,7 @@ void buzzer_start_continuous(void)
         s_buzzer.output_state = true;
 }
 
+/* 立刻停止蜂鸣并清除状态 */
 void buzzer_stop(void)
 {
         gpio_bit_reset(BUZZER_GPIO, BUZZER_PIN);
@@ -90,6 +98,7 @@ void buzzer_stop(void)
         s_buzzer.output_state = false;
 }
 
+/* 周期性任务：处理方波切换以及截止时间检查 */
 void buzzer_task(uint32_t now_ms)
 {
         if (!s_buzzer.active)
@@ -126,6 +135,7 @@ void buzzer_task(uint32_t now_ms)
         }
 }
 
+/* 返回蜂鸣器当前是否激活 */
 bool buzzer_is_active(void)
 {
         return s_buzzer.active;

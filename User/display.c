@@ -19,24 +19,28 @@
 #define LCD_DATA_GPIO GPIOB
 #define LCD_DATA_PINS (GPIO_PIN_0 | GPIO_PIN_1 | GPIO_PIN_2 | GPIO_PIN_3 | GPIO_PIN_4 | GPIO_PIN_5 | GPIO_PIN_6 | GPIO_PIN_7)
 #define LCD_DATA_MASK 0x00FFU
-#define LCD_PIN_RS GPIO_PIN_8
-#define LCD_PIN_RW GPIO_PIN_9
-#define LCD_PIN_E  GPIO_PIN_10
-#define LCD_PIN_PSB GPIO_PIN_11
-#define LCD_PIN_RST GPIO_PIN_12
-#define FONT12X24_VISIBLE_HEIGHT 20U
+#define LCD_PIN_RS GPIO_PIN_8           // RS 引脚
+#define LCD_PIN_RW GPIO_PIN_9           // RW 引脚
+#define LCD_PIN_E  GPIO_PIN_10          // E 引脚
+#define LCD_PIN_PSB GPIO_PIN_11         // PSB 引脚
+#define LCD_PIN_RST GPIO_PIN_12         // RST 引脚
+#define FONT12X24_VISIBLE_HEIGHT 20U    // 12x24 字体实际可见高度（去除下方空白） 
 
 static uint8_t s_lcd_buffer[DISPLAY_HEIGHT][LCD_BYTES_PER_ROW];
 
+/* LCD 基本操作：GPIO/复位/写命令/写数据 */
 static void lcd_gpio_init(void);
 static void lcd_reset_sequence(void);
+/* lcd_write_transfer: 写入命令或数据，is_command 指示是否为指令 */
 static void lcd_write_transfer(uint8_t value, bool is_command);
 static void lcd_write_cmd(uint8_t cmd);
 static void lcd_write_data(uint8_t data);
+/* framebuffer 操作：像素、矩形、位图绘制等 */
 static void fb_write_pixel(uint8_t x, uint8_t y, bool color);
 static void fb_fill_rect(uint8_t x, uint8_t y, uint8_t width, uint8_t height, bool color);
 static void fb_draw_bitmap(uint8_t x, uint8_t y, uint8_t width, uint8_t height, const uint8_t *bitmap);
 static void fb_draw_bitmap_with_color(uint8_t x, uint8_t y, uint8_t width, uint8_t height, const uint8_t *bitmap, bool color);
+/* 字形查找：映射字符到 8x16 字模 */
 static const uint8_t *glyph8x16_lookup(char ch);
 
 void display_init(void)
@@ -233,6 +237,7 @@ void display_draw_icon16x16(uint8_t x, uint8_t y, const uint8_t *bitmap, bool in
     }
 }
 
+// 24x24 图标绘制
 void display_draw_icon24x24(uint8_t x, uint8_t y, const uint8_t *bitmap, bool inverted)
 {
         if (inverted)
@@ -253,6 +258,7 @@ void display_draw_icon24x24(uint8_t x, uint8_t y, const uint8_t *bitmap, bool in
         }
 }
 
+// 任意宽高位图区域绘制
 void display_draw_bitmap_region(uint8_t x, uint8_t y, uint8_t width, uint8_t height, const uint8_t *bitmap, bool color)
 {
         if (bitmap == NULL)
@@ -262,6 +268,7 @@ void display_draw_bitmap_region(uint8_t x, uint8_t y, uint8_t width, uint8_t hei
         fb_draw_bitmap_with_color(x, y, width, height, bitmap, color);
 }
 
+// LCD GPIO 初始化
 static void lcd_gpio_init(void)
 {
         uint32_t pins = LCD_DATA_PINS | LCD_PIN_RS | LCD_PIN_RW | LCD_PIN_E | LCD_PIN_PSB | LCD_PIN_RST;
@@ -273,6 +280,7 @@ static void lcd_gpio_init(void)
         gpio_bit_set(LCD_DATA_GPIO, LCD_PIN_PSB);
 }
 
+// LCD 复位及初始化序列
 static void lcd_reset_sequence(void)
 {
         gpio_bit_reset(LCD_DATA_GPIO, LCD_PIN_RST);
@@ -362,11 +370,13 @@ static void fb_fill_rect(uint8_t x, uint8_t y, uint8_t width, uint8_t height, bo
         }
 }
 
+// 绘制位图
 static void fb_draw_bitmap(uint8_t x, uint8_t y, uint8_t width, uint8_t height, const uint8_t *bitmap)
 {
         fb_draw_bitmap_with_color(x, y, width, height, bitmap, true);
 }
 
+// 绘制位图
 static void fb_draw_bitmap_with_color(uint8_t x, uint8_t y, uint8_t width, uint8_t height, const uint8_t *bitmap, bool color)
 {
         uint8_t bytes_per_column = (uint8_t) ((height + 7U) / 8U);

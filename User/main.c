@@ -33,6 +33,12 @@ typedef enum
         APP_MODE_CLOCK_FACE
 } app_mode_t;
 
+/*
+ * 程序入口：
+ * - 初始化 MCU 系统时钟、中断优先级与各个子模块
+ * - 在启动阶段尝试从 flash 恢复上次持久化的设置（设置/闹钟）
+ * - 主循环负责驱动所有模块的 background tick、事件轮询以及页面切换
+ */
 int main(void)
 {
         nvic_priority_group_set(NVIC_PRIGROUP_PRE2_SUB2);

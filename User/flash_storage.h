@@ -37,18 +37,20 @@ typedef struct
 } flash_storage_blob_t;
 
 /**
- * Initialize storage subsystem; must be called before any read/write operations.
- * Returns true on success.
+ * 初始化 flash 存储系统，检查并验证双槽数据有效性
+ * 返回 true 表示初始化成功
  */
 bool flash_storage_init(void);
 
 /**
- * Loads persisted data to provided blob. Returns true if valid data found.
+ * 从 flash 加载持久化数据到提供的 blob 结构体中
+ * 返回 true 表示找到有效数据并成功加载
  */
 bool flash_storage_load(flash_storage_blob_t *out_blob);
 
 /**
- * Saves provided blob; returns true on success.
+ * 将提供的 blob 结构体数据保存到 flash
+ * 返回 true 表示保存成功
  */
 bool flash_storage_save(const flash_storage_blob_t *blob);
 

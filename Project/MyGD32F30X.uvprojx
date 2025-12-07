@@ -483,6 +483,11 @@
               <FileType>1</FileType>
               <FilePath>..\User\status_bar.c</FilePath>
             </File>
+            <File>
+              <FileName>settings_app.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\User\settings_app.c</FilePath>
+            </File>
           </Files>
         </Group>
       </Groups>

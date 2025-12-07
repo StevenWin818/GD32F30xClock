@@ -15,6 +15,14 @@
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #endif
 
+/*
+ * clock_face_page.c
+ * -----------------
+ * 表盘页：左侧显示 64×64 圆表盘，右侧展示三个（现为四个）功能图标的滚动选择
+ * - 支持左右动画滚动
+ * - 点击进入对应功能（秒表/倒计时/闹钟/设置）
+ */
+
 #define CLOCK_FACE_LEFT_X                 0U
 #define CLOCK_FACE_TOP_Y                  0U
 #define CLOCK_FACE_WIDTH                  64U
@@ -52,6 +60,7 @@ typedef enum {
     CLOCK_FACE_FEATURE_STOPWATCH = 0,
     CLOCK_FACE_FEATURE_COUNTDOWN,
     CLOCK_FACE_FEATURE_ALARM,
+    CLOCK_FACE_FEATURE_SETTINGS,
     CLOCK_FACE_FEATURE_COUNT
 } clock_face_feature_t;
 
@@ -78,11 +87,13 @@ typedef struct
     const uint8_t *icon24;
 } feature_icon_assets_t;
 
+/* 右侧图标资源：小号 16×16（轨迹）与大号 24×24（选中显示） */
 static const feature_icon_assets_t kFeatureIcons[CLOCK_FACE_FEATURE_COUNT] =
     {
         {icon_stopwatch_16x16, icon_stopwatch_24x24},
         {icon_countdown_16x16, icon_countdown_24x24},
-        {icon_alarm_16x16, icon_alarm_24x24}};
+        {icon_alarm_16x16, icon_alarm_24x24},
+        {icon_settings_16x16, icon_settings_24x24}};
 
 typedef struct
 {
@@ -161,6 +172,11 @@ void clock_face_page_enter(void)
     display_flush_rows(0U, (uint8_t)(DISPLAY_HEIGHT - 1U));
 }
 
+/**
+ * 表盘页主循环：
+ *  - 渲染表盘与右侧图标
+ *  - 处理按键：K1 选择进入功能，K4 长按返回
+ */
 clock_face_page_event_t clock_face_page_loop(void)
 {
     uint32_t now_ms = systick_now();
@@ -463,6 +479,7 @@ static uint8_t draw_small_temperature_text(uint8_t x, uint8_t y, const char *tex
     return (uint8_t)(cursor - x);
 }
 
+/* 绘制右侧图标轮播：居中显示三个图标（中间大图，左右小图），并支持动画偏移 */
 static void draw_icon_carousel(uint8_t panel_x)
 {
     int16_t center_x = (int16_t)(panel_x + CLOCK_FACE_RIGHT_WIDTH / 2U);
@@ -487,6 +504,7 @@ static void draw_icon_carousel(uint8_t panel_x)
     }
 }
 
+/* 更新图标轮播动画进度（以时间为依据计算位移像素） */
 static void update_carousel_animation(uint32_t now_ms)
 {
     if (!g_state.carousel_animating) {
@@ -580,6 +598,7 @@ static clock_face_feature_t feature_next(clock_face_feature_t feature)
     return (clock_face_feature_t)((feature + 1U) % CLOCK_FACE_FEATURE_COUNT);
 }
 
+/* 将表盘上的 feature（图标）映射成页面事件，供主循环切换 */
 static clock_face_page_event_t feature_to_event(clock_face_feature_t feature)
 {
     switch (feature) {
@@ -589,6 +608,8 @@ static clock_face_page_event_t feature_to_event(clock_face_feature_t feature)
             return CLOCK_FACE_PAGE_EVENT_ENTER_COUNTDOWN;
         case CLOCK_FACE_FEATURE_ALARM:
             return CLOCK_FACE_PAGE_EVENT_ENTER_ALARM;
+        case CLOCK_FACE_FEATURE_SETTINGS:
+            return CLOCK_FACE_PAGE_EVENT_ENTER_SETTINGS;
         default:
             break;
     }

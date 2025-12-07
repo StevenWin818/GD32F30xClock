@@ -2,6 +2,14 @@
 #include "gd32f30x_gpio.h"
 #include "gd32f30x_rcu.h"
 
+/*
+ * keypad.c
+ * ----------
+ * 按键处理：按键去抖、短按/长按识别和长按重复
+ * - 通过 polling 定时采样实现防抖
+ * - 支持短按/长按事件上报
+ */
+
 #define KEYPAD_GPIO GPIOA
 #define KEYPAD_SAMPLE_MS 2U
 #define KEYPAD_DEBOUNCE_MS 10U

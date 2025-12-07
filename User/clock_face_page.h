@@ -13,7 +13,8 @@ typedef enum
         CLOCK_FACE_PAGE_EVENT_EXIT,
         CLOCK_FACE_PAGE_EVENT_ENTER_STOPWATCH,
         CLOCK_FACE_PAGE_EVENT_ENTER_COUNTDOWN,
-        CLOCK_FACE_PAGE_EVENT_ENTER_ALARM
+        CLOCK_FACE_PAGE_EVENT_ENTER_ALARM,
+        CLOCK_FACE_PAGE_EVENT_ENTER_SETTINGS
 } clock_face_page_event_t;
 
 void clock_face_page_init(void);

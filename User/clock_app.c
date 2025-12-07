@@ -7,9 +7,20 @@
 #include "buzzer.h"
 #include "rtc_ds3231.h"
 #include "gps_gtu8.h"
+#include "settings_app.h"
 #include <stdbool.h>
 #include <string.h>
 #include <stddef.h>
+
+/*
+ * clock_app.c
+ * ----------------
+ * 时钟主界面逻辑：
+ * - 显示日期/时间/下方功能栏
+ * - 支持编辑时间/日期
+ * - 支持进入秒表/倒计时/闹钟/设置与表盘页
+ * - 负责同步 RTC / GPS 和温度采样
+ */
 
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 
@@ -49,7 +60,7 @@
 #define FUNCTION_ICON_SMALL_HEIGHT 16U
 #define FUNCTION_ICON_LARGE_WIDTH 24U
 #define FUNCTION_ICON_LARGE_HEIGHT 24U
-#define FUNCTION_ICON_COUNT 3U
+#define FUNCTION_ICON_COUNT 4U
 #define FUNCTION_ROW_HEIGHT FUNCTION_ICON_LARGE_HEIGHT
 #define FUNCTION_ROW_Y (TIME_AREA_Y + TIME_AREA_HEIGHT)
 #define FUNCTION_ROW_CONTENT_X        0U
@@ -76,6 +87,7 @@ typedef enum
         CLOCK_FEATURE_STOPWATCH = 0,
         CLOCK_FEATURE_COUNTDOWN,
         CLOCK_FEATURE_ALARM,
+        CLOCK_FEATURE_SETTINGS,
         CLOCK_FEATURE_MAX
 } clock_feature_t;
 
@@ -179,7 +191,8 @@ static const feature_icon_assets_t kFeatureIcons[CLOCK_FEATURE_MAX] =
 {
         {icon_stopwatch_16x16, icon_stopwatch_24x24},
         {icon_countdown_16x16, icon_countdown_24x24},
-        {icon_alarm_16x16, icon_alarm_24x24}
+        {icon_alarm_16x16, icon_alarm_24x24},
+        {icon_settings_16x16, icon_settings_24x24}
 };
 
 static const int8_t kDateHighlightIndex[DATE_STEP_MAX] = {9, 8, 6, 5, 3, 2, 1, 0};
@@ -232,8 +245,11 @@ static void convert_clock_to_rtc_datetime(rtc_datetime_t *dst, const clock_datet
 static void advance_one_second(clock_datetime_t *dt);
 static void schedule_chime(uint32_t now_ms);
 static bool time_reached(uint32_t now_ms, uint32_t deadline_ms);
+/* 在功能区中改变选中的图标（循环选择） */
 static void move_function_selection(int8_t delta);
+/* 请求启动某一功能（例如进入秒表/闹钟/设置页） */
 static void request_feature_launch(clock_feature_t feature);
+/* 从子应用返回：恢复主界面状态（光标、刷新） */
 static void restore_from_child_app(void);
 static void gps_sync_service(uint32_t now_ms);
 static void temperature_task(uint32_t now_ms);
@@ -325,6 +341,11 @@ void clock_app_on_countdown_exit(void)
 }
 
 void clock_app_on_alarm_exit(void)
+{
+        restore_from_child_app();
+}
+
+void clock_app_on_settings_exit(void)
 {
         restore_from_child_app();
 }
@@ -627,6 +648,7 @@ static void cursor_timeout_task(uint32_t now_ms)
         }
 }
 
+/* 按键处理：根据 K1/K2/K3/K4 的短/长按执行对应操作（移动光标、编辑、进入功能） */
 static void handle_buttons(uint32_t now_ms)
 {
         uint8_t events = keypad_take_events(KEYPAD_K1);
@@ -690,6 +712,10 @@ static void handle_buttons(uint32_t now_ms)
         }
 }
 
+/* K1 短按：
+ * - 在查看模式下：如果光标位于功能区，则“启动”选中功能，否则进入编辑模式
+ * - 编辑模式下：推进至下一个编辑字段
+ */
 static void handle_k1_short(uint32_t now_ms)
 {
         if (g_ui.mode == UI_MODE_VIEW)
@@ -715,6 +741,10 @@ static void handle_k1_short(uint32_t now_ms)
         }
 }
 
+/* K1 长按：
+ * - 在查看模式下同短按（进入子功能或编辑）
+ * - 编辑模式下提交（保存）编辑并退出
+ */
 static void handle_k1_long(uint32_t now_ms)
 {
         if (g_ui.mode == UI_MODE_VIEW)
@@ -732,6 +762,7 @@ static void handle_k1_long(uint32_t now_ms)
         }
 }
 
+/* K2/K3：用于在查看时左右调整功能区选择；在编辑模式中用于增减字段 */
 static void handle_k2_action(bool increment)
 {
         if (g_ui.mode == UI_MODE_VIEW)
@@ -755,27 +786,28 @@ static void handle_k2_action(bool increment)
         }
 }
 
+/* K4 短按：在查看模式下切换光标行或功能选择；在编辑模式下为退出编辑 */
 static void handle_k4_short(void)
 {
     if (g_ui.mode == UI_MODE_VIEW) {
-        if (g_ui.cursor_line == CURSOR_LINE_DATE) {
-            // 1. 从日期 -> 时间
+                if (g_ui.cursor_line == CURSOR_LINE_DATE) {
+                        // 1. 从日期 -> 时间
             g_ui.cursor_line = CURSOR_LINE_TIME;
             refresh_cursor_indicator();
         } else if (g_ui.cursor_line == CURSOR_LINE_TIME) {
-            // 2. 从时间 -> 底部功能区 (默认选中第一个: 秒表)
+                        // 2. 从时间 -> 底部功能区 (默认选中第一个: 秒表)
             g_ui.cursor_line       = CURSOR_LINE_FUNCTION;
             g_ui.feature_selection = CLOCK_FEATURE_STOPWATCH;
             refresh_cursor_indicator();
-        } else // 当前光标在底部功能区 (CURSOR_LINE_FUNCTION)
-        {
-            // 3. 遍历功能: 秒表 -> 倒计时 -> 闹钟
+                } else // 当前光标在底部功能区 (CURSOR_LINE_FUNCTION)
+                {
+                        // 3. 遍历功能: 秒表 -> 倒计时 -> 闹钟 -> 设置
             if (g_ui.feature_selection + 1 < CLOCK_FEATURE_MAX) {
                 // 还没到最后一个功能，移动到下一个
                 g_ui.feature_selection++;
                 refresh_cursor_indicator(); // 刷新显示以更新高亮图标
             } else {
-                // 4. 已经是最后一个功能(闹钟) -> 回到日期
+                                // 4. 已经是最后一个功能 -> 回到日期
                 g_ui.cursor_line = CURSOR_LINE_DATE;
                 refresh_cursor_indicator();
             }
@@ -786,6 +818,7 @@ static void handle_k4_short(void)
     }
 }
 
+/* K4 长按：在查看模式下进入表盘；编辑模式时退出编辑（不保存） */
 static void handle_k4_long(void)
 {
         if (g_ui.mode == UI_MODE_VIEW)
@@ -1146,8 +1179,21 @@ static void rtc_sync_task(uint32_t now_ms)
 
 static void gps_sync_service(uint32_t now_ms)
 {
-        gps_gtu8_poll();
-        if (!g_gps_sync_waiting && time_reached(now_ms, g_next_gps_sync_ms))
+        if (!settings_app_is_gps_sync_enabled())
+        {
+                g_gps_sync_waiting = false;
+                g_next_gps_sync_ms = now_ms;
+                return;
+        }
+                /* 若 GPS 同步被设置为关闭，则跳过轮询与写入 */
+                if (!settings_app_is_gps_sync_enabled())
+                {
+                        g_gps_sync_waiting = false;
+                        g_next_gps_sync_ms = now_ms;
+                        return;
+                }
+                gps_gtu8_poll();
+                if (!g_gps_sync_waiting && time_reached(now_ms, g_next_gps_sync_ms))
         {
                 g_gps_sync_waiting = true;
         }
@@ -1241,12 +1287,20 @@ static void advance_one_second(clock_datetime_t *dt)
 
 static void schedule_chime(uint32_t now_ms)
 {
+        /* 若整点报时被设置为禁用，直接返回 */
+        if (!settings_app_is_hourly_chime_enabled())
+        {
+                return;
+        }
+        /* 当分钟达到 59 秒的后 5 秒或整点 0 秒时触发短/长提示 */
         if (g_now.minute == 59U && g_now.second >= 55U)
         {
+                /* 短蜂鸣 */
                 buzzer_start_timed(SHORT_BEEP_MS, now_ms);
         }
         else if (g_now.minute == 0U && g_now.second == 0U)
         {
+                /* 长蜂鸣 */
                 buzzer_start_timed(LONG_BEEP_MS, now_ms);
         }
 }
@@ -1468,6 +1522,11 @@ static void move_function_selection(int8_t delta)
         }
 }
 
+/*
+ * @brief 请求进入子功能（通过设置 g_pending_event，让主循环切换到对应 APP）
+ *
+ * 注意：此处仅设置事件，真正的进入逻辑由 main() 中的切换分支执行。
+ */
 static void request_feature_launch(clock_feature_t feature)
 {
         switch (feature)
@@ -1481,11 +1540,17 @@ static void request_feature_launch(clock_feature_t feature)
                 case CLOCK_FEATURE_ALARM:
                         g_pending_event = CLOCK_APP_EVENT_ENTER_ALARM;
                         break;
+                case CLOCK_FEATURE_SETTINGS:
+                        g_pending_event = CLOCK_APP_EVENT_ENTER_SETTINGS;
+                        break;
                 default:
                         break;
         }
 }
 
+/*
+ * @brief 从子应用返回：清屏并恢复时钟主界面状态（光标显示、刷新等）
+ */
 static void restore_from_child_app(void)
 {
         uint32_t now_ms = systick_now();

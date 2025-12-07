@@ -5,6 +5,12 @@
 #include "gd32f30x_usart.h"
 #include <string.h>
 
+/*
+ * gps_gtu8.c
+ * -------------
+ * GPS 接收器（GT-U8）驱动：解析 NMEA（RMC）报文并输出时间戳
+ */
+
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 #define GPS_USART USART0
 #define GPS_GPIO GPIOA

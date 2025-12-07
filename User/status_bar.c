@@ -5,6 +5,14 @@
 #include "rtc_ds3231.h"
 #include <string.h>
 
+/*
+ * status_bar.c
+ * ----------------
+ * 状态栏渲染逻辑：在屏幕顶部显示当前时间、当前页标题和温度
+ * - 周期性从 RTC/DS3231 采样时间与温度
+ * - 当需要时刷新显示（节省刷新开销）
+ */
+
 #define ARRAY_SIZE(x) (sizeof(x) / sizeof((x)[0]))
 
 #define STATUS_BAR_TIME_SAMPLE_MS 500U
@@ -37,10 +45,13 @@ static status_bar_state_t s_bar =
 };
 
 static bool time_reached(uint32_t now_ms, uint32_t deadline_ms);
+/* 更新采样：从 RTC 采集当前时间与温度（有间隔采样，避免总是读取硬件） */
 static void update_samples(uint32_t now_ms);
 static bool needs_redraw(uint32_t now_ms, status_bar_title_t title);
+/* 绘制整个状态栏（时间、标题、温度） */
 static void draw_frame(status_bar_title_t title);
 static void draw_time_text(void);
+/* 绘制中央的标题（两个汉字位图） */
 static void draw_title(status_bar_title_t title);
 static void draw_temperature(void);
 static void format_time_string(char *buffer, size_t length);
@@ -52,6 +63,7 @@ static uint8_t draw_small_text(uint8_t x, const char *text);
 static const uint8_t *const kStopwatchGlyphs[] = {zh_miao_16x16, zh_biao_16x16};
 static const uint8_t *const kCountdownGlyphs[] = {zh_dao_16x16, zh_ji_16x16, zh_shi_16x16};
 static const uint8_t *const kAlarmGlyphs[] = {zh_nao_16x16, zh_zhong_16x16};
+static const uint8_t *const kSettingsGlyphs[] = {zh_she_16x16, zh_zhi_16x16};
 
 typedef struct
 {
@@ -63,7 +75,8 @@ static const status_bar_title_def_t kTitleDefs[STATUS_BAR_TITLE_MAX] =
 {
         {kStopwatchGlyphs, (uint8_t) ARRAY_SIZE(kStopwatchGlyphs)},
         {kCountdownGlyphs, (uint8_t) ARRAY_SIZE(kCountdownGlyphs)},
-        {kAlarmGlyphs, (uint8_t) ARRAY_SIZE(kAlarmGlyphs)}
+        {kAlarmGlyphs, (uint8_t) ARRAY_SIZE(kAlarmGlyphs)},
+        {kSettingsGlyphs, (uint8_t) ARRAY_SIZE(kSettingsGlyphs)}
 };
 
 void status_bar_init(void)

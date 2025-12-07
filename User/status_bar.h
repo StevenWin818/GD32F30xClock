@@ -11,6 +11,7 @@ typedef enum
         STATUS_BAR_TITLE_STOPWATCH = 0,
         STATUS_BAR_TITLE_COUNTDOWN,
         STATUS_BAR_TITLE_ALARM,
+        STATUS_BAR_TITLE_SETTINGS,
         STATUS_BAR_TITLE_MAX
 } status_bar_title_t;
 

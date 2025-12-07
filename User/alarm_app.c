@@ -8,6 +8,16 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
+#include "flash_storage.h"
+#include "settings_app.h"
+
+/*
+ * alarm_app.c
+ * -------------
+ * 闹钟应用程序：负责设置闹钟、触发闹钟警报与处理相应按键
+ * - 支持编辑闹钟时间、启用/禁用
+ * - 支持响铃时的确认/关闭
+ */
 
 #define ALARM_REFRESH_MS 120U
 #define ALARM_BLINK_MS 400U
@@ -56,11 +66,15 @@ static bool g_alarm_visible = false;
 
 static const uint8_t kEditCharIndex[ALARM_EDIT_DIGITS] = {4U, 3U, 1U, 0U};
 
+/* 重置闹钟内部状态（默认时间/关闭闹钟等） */
 static void alarm_reset_state(void);
+/* 处理按键（选择/编辑/确认/退出） */
 static void handle_buttons(uint32_t now_ms);
 static void handle_config_k1(uint8_t events, uint32_t now_ms);
 static void handle_config_k2k3(uint8_t events, bool increment);
+/* 响铃状态下的按键处理 */
 static void handle_ringing_buttons(uint8_t e1, uint8_t e2, uint8_t e3, uint8_t e4);
+/* 编辑时光标闪烁逻辑 */
 static void update_blink(uint32_t now_ms);
 static void render_screen(void);
 static void draw_time_row(void);
@@ -68,19 +82,46 @@ static void draw_status_row(void);
 // static void draw_hint_row(void);
 static void draw_ringing_screen(void);
 // static void draw_text(uint8_t x, uint8_t y, const char *text, bool inverted);
+/* 将小时和分钟格式化为字符串，形如"07:30" */
 static void format_time_string(char *buffer);
+/* 在设置行之间移动选择 */
 static void move_selection(int8_t delta);
+/* 进入编辑模式 */
 static void enter_edit_mode(uint32_t now_ms);
+/* 退出编辑模式 */
 static void exit_edit_mode(void);
+/* 根据光标和方向调整当前位（十位/个位） */
 static void adjust_current_digit(int8_t direction);
+/* 调整小时（支持负数/环绕） */
 static void adjust_hour(int8_t delta);
+/* 调整分钟（支持负数/环绕） */
 static void adjust_minute(int8_t delta);
+/* 切换闹钟启用状态 */
 static void toggle_enabled(void);
+/* 停止报警并回到配置界面 */
 static void acknowledge_alert(void);
+/* 生成日期标记，避免当日重复触发 */
 static uint32_t make_day_token(uint16_t year, uint8_t month, uint8_t day);
+/* 将当前闹钟状态与设置保存到 flash 的辅助函数 */
+static void alarm_save_state_to_flash(void);
+
+/* 将当前闹钟与设置写入 flash 的实现 */
+static void alarm_save_state_to_flash(void)
+{
+        flash_storage_blob_t blob;
+        memset(&blob, 0xFF, sizeof(blob));
+        blob.magic = STORAGE_MAGIC;
+        blob.hourly_chime = settings_app_is_hourly_chime_enabled() ? 1U : 0U;
+        blob.gps_sync = settings_app_is_gps_sync_enabled() ? 1U : 0U;
+        blob.alarm_hour = g_alarm.config.hour;
+        blob.alarm_minute = g_alarm.config.minute;
+        blob.alarm_enabled = g_alarm.config.enabled ? 1U : 0U;
+        flash_storage_save(&blob);
+}
 
 void alarm_app_init(void)
 {
+        /* 初始化闹钟模块（内部状态） */
         alarm_reset_state();
         g_pending_event = ALARM_APP_EVENT_NONE;
         g_alarm_visible = false;
@@ -88,6 +129,7 @@ void alarm_app_init(void)
 
 void alarm_app_enter(void)
 {
+        /* 进入闹钟界面：标记显示可见，触发全屏重绘 */
         g_alarm_visible = true;
         g_alarm.alert_request = false;
         g_alarm.force_redraw = true;
@@ -98,6 +140,7 @@ void alarm_app_enter(void)
 
 alarm_app_event_t alarm_app_loop(void)
 {
+        /* 主循环：处理按键、闪烁与绘制；返回事件给主程序 */
         uint32_t now_ms = systick_now();
         handle_buttons(now_ms);
         update_blink(now_ms);
@@ -110,6 +153,7 @@ alarm_app_event_t alarm_app_loop(void)
 
 void alarm_app_exit(void)
 {
+        /* 退出闹钟界面：取消警报并清屏 */
         g_alarm_visible = false;
         acknowledge_alert();
         g_pending_event = ALARM_APP_EVENT_NONE;
@@ -120,7 +164,8 @@ void alarm_app_exit(void)
 
 void alarm_app_background_tick(void)
 {
-        if (!g_alarm_visible && g_alarm.alert_active)
+    /* 后台 tick（由主循环周期性调用）：在非显示状态下仍需播放蜂鸣器音效 */
+    if (!g_alarm_visible && g_alarm.alert_active)
         {
                 buzzer_task(systick_now());
         }
@@ -128,7 +173,8 @@ void alarm_app_background_tick(void)
 
 void alarm_app_time_update(uint16_t year, uint8_t month, uint8_t day, uint8_t hour, uint8_t minute, uint8_t second)
 {
-        if (!g_alarm.config.enabled || g_alarm.alert_active)
+    /* 时间更新（由时钟模块驱动）：检测闹钟时刻并触发响铃 */
+    if (!g_alarm.config.enabled || g_alarm.alert_active)
         {
                 return;
         }
@@ -476,6 +522,8 @@ static void adjust_hour(int8_t delta)
                 value -= 24;
         }
         g_alarm.config.hour = (uint8_t) value;
+        /* Save new setting */
+        alarm_save_state_to_flash();
 }
 
 static void adjust_minute(int8_t delta)
@@ -490,6 +538,8 @@ static void adjust_minute(int8_t delta)
                 value -= 60;
         }
         g_alarm.config.minute = (uint8_t) value;
+        /* Save new setting */
+        alarm_save_state_to_flash();
 }
 
 static void toggle_enabled(void)
@@ -501,6 +551,24 @@ static void toggle_enabled(void)
         }
         g_alarm.last_trigger_token = 0U;
         g_alarm.force_redraw = true;
+        /* Save new setting */
+        alarm_save_state_to_flash();
+}
+
+void alarm_app_get_config(uint8_t *hour, uint8_t *minute, bool *enabled)
+{
+        /* 获取当前闹钟配置，用于外部保存或显示 */
+        if (hour) *hour = g_alarm.config.hour;
+        if (minute) *minute = g_alarm.config.minute;
+        if (enabled) *enabled = g_alarm.config.enabled;
+}
+
+void alarm_app_apply_config(uint8_t hour, uint8_t minute, bool enabled)
+{
+        /* 将外部读取到的配置应用到当前闹钟状态 */
+        g_alarm.config.hour = hour;
+        g_alarm.config.minute = minute;
+        g_alarm.config.enabled = enabled;
 }
 
 static void acknowledge_alert(void)

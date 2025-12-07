@@ -1,6 +1,12 @@
 #include "bsp_systick.h"
 #include "gd32f30x.h"
 
+/*
+ * bsp_systick.c
+ * ----------------
+ * 系统时钟滴答（SysTick）封装，提供 ms/us 延时与当前毫秒时间戳
+ */
+
 static volatile uint32_t g_ms_ticks = 0;
 
 void systick_init(void)

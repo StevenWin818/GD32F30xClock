@@ -5,6 +5,14 @@
 #include "gd32f30x_rcu.h"
 #include <string.h>
 
+/*
+ * display.c
+ * ----------------
+ * 屏幕驱动层：提供逐像素 / 位图 / 字形绘制等接口
+ * - 实现本地帧缓冲 `s_lcd_buffer`，并提供 `display_flush_rows` 刷写显示
+ * - 提供高层界面绘制（字体/图标）的便利函数
+ */
+
 #define LCD_BYTES_PER_ROW (DISPLAY_WIDTH / 8U)
 #define LCD_BYTES_PER_HALF (LCD_BYTES_PER_ROW / 2U)
 

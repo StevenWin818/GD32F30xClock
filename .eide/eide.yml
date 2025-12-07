@@ -24,6 +24,8 @@ virtualFolder:
         - path: Firmware/GD32F30x_standard_peripheral/Source/gd32f30x_usart.c
         - path: Firmware/GD32F30x_standard_peripheral/Source/gd32f30x_rtc.c
         - path: Firmware/GD32F30x_standard_peripheral/Include/gd32f30x_rtc.h
+        - path: Firmware/GD32F30x_standard_peripheral/Source/gd32f30x_fmc.c
+        - path: Firmware/GD32F30x_standard_peripheral/Include/gd32f30x_fmc.h
       folders: []
     - name: User
       files:
@@ -54,6 +56,10 @@ virtualFolder:
         - path: User/status_bar.h
         - path: User/clock_face_page.c
         - path: User/clock_face_page.h
+        - path: User/settings_app.c
+        - path: User/settings_app.h
+        - path: User/flash_storage.c
+        - path: User/flash_storage.h
       folders: []
 dependenceList: []
 outDir: build

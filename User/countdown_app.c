@@ -9,6 +9,12 @@
 #include <stdint.h>
 #include <string.h>
 
+/*
+ * countdown_app.c
+ * ----------------
+ * 倒计时应用：支持倒计时设置、开始/停止、到时警报
+ */
+
 #define COUNTDOWN_MAX_SECONDS 359999U
 #define COUNTDOWN_REFRESH_MS 100U
 #define COUNTDOWN_BLINK_MS 400U

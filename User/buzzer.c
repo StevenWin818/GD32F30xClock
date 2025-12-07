@@ -2,6 +2,12 @@
 #include "gd32f30x_gpio.h"
 #include "gd32f30x_rcu.h"
 
+/*
+ * buzzer.c
+ * ---------
+ * 蜂鸣器控制：支持有时长蜂鸣与方波连续蜂鸣
+ */
+
 #define BUZZER_GPIO GPIOA
 #define BUZZER_PIN GPIO_PIN_8
 #define BUZZER_SQUARE_INTERVAL_MS 50U

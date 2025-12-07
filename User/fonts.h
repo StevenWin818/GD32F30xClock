@@ -30,9 +30,11 @@ extern const uint8_t font12x24_digits[11][FONT12X24_BYTES];
 extern const uint8_t icon_stopwatch_24x24[ICON24X24_BYTES];
 extern const uint8_t icon_alarm_24x24[ICON24X24_BYTES];
 extern const uint8_t icon_countdown_24x24[ICON24X24_BYTES];
+extern const uint8_t icon_settings_24x24[ICON24X24_BYTES];
 extern const uint8_t icon_stopwatch_16x16[32];
 extern const uint8_t icon_alarm_16x16[32];
 extern const uint8_t icon_countdown_16x16[32];
+extern const uint8_t icon_settings_16x16[32];
 extern const uint8_t icon_celsius_16x16[32];
 extern const uint8_t zh_miao_16x16[32];
 extern const uint8_t zh_biao_16x16[32];
@@ -56,6 +58,13 @@ extern const uint8_t zh_kai_16x16[32];
 extern const uint8_t zh_qi_enable_16x16[32];
 extern const uint8_t zh_guan_16x16[32];
 extern const uint8_t zh_bi_16x16[32];
+extern const uint8_t zh_she_16x16[32];
+extern const uint8_t zh_zhi_16x16[32];
+extern const uint8_t zh_zheng_16x16[32];
+extern const uint8_t zh_dian_16x16[32];
+extern const uint8_t zh_bao_16x16[32];
+extern const uint8_t zh_wei_16x16[32];
+extern const uint8_t zh_shou_16x16[32];
 extern const uint8_t time_up_bitmap_96x24[TIME_UP_BITMAP_BYTES];
 
 #endif /* FONTS_H */

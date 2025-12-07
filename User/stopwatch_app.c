@@ -8,6 +8,12 @@
 #include <stdint.h>
 #include <string.h>
 
+/*
+ * stopwatch_app.c
+ * ----------------
+ * 秒表应用：计时、圈次（lap）等逻辑
+ */
+
 #define STOPWATCH_REFRESH_MS 16U
 #define STOPWATCH_TICK_MS 10U
 #define STOPWATCH_MAX_HOURS 99U

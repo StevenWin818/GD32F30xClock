@@ -4,6 +4,13 @@
 #include "gd32f30x_rcu.h"
 #include <stddef.h>
 
+/*
+ * rtc_ds3231.c
+ * ---------------
+ * DS3231 RTC (软件 I2C) 驱动：读取/写入日期时间与温度
+ * - 为了简单直接实现 bit-banged I2C（SDA/SCL）以与 RTC 交互
+ */
+
 #define DS3231_I2C_GPIO GPIOB
 #define DS3231_PIN_SCL GPIO_PIN_13
 #define DS3231_PIN_SDA GPIO_PIN_14

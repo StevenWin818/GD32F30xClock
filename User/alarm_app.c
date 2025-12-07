@@ -11,10 +11,15 @@
 
 #define ALARM_REFRESH_MS 120U
 #define ALARM_BLINK_MS 400U
-#define ALARM_TIME_ROW_Y STATUS_BAR_HEIGHT
-#define ALARM_STATUS_ROW_Y (ALARM_TIME_ROW_Y + 16U)
+#define ALARM_ROW_GAP 4U
+#define ALARM_TIME_TOTAL_WIDTH 64U
+#define ALARM_TIME_ROW_Y (STATUS_BAR_HEIGHT + ALARM_ROW_GAP)
+#define ALARM_STATUS_ROW_Y (ALARM_TIME_ROW_Y + 20U + ALARM_ROW_GAP)
 #define ALARM_HINT_ROW_Y (ALARM_STATUS_ROW_Y + 16U)
 #define ALARM_EDIT_DIGITS 4U
+#define ALARM_ARROW_COLUMN_X 0U
+#define ALARM_TIME_ARROW_Y (ALARM_TIME_ROW_Y + 2U)
+#define ALARM_STATUS_ARROW_Y (ALARM_STATUS_ROW_Y)
 
 typedef enum
 {
@@ -49,7 +54,7 @@ static alarm_state_t g_alarm;
 static alarm_app_event_t g_pending_event = ALARM_APP_EVENT_NONE;
 static bool g_alarm_visible = false;
 
-static const uint8_t kEditCharIndex[ALARM_EDIT_DIGITS] = {0U, 1U, 3U, 4U};
+static const uint8_t kEditCharIndex[ALARM_EDIT_DIGITS] = {4U, 3U, 1U, 0U};
 
 static void alarm_reset_state(void);
 static void handle_buttons(uint32_t now_ms);
@@ -60,9 +65,9 @@ static void update_blink(uint32_t now_ms);
 static void render_screen(void);
 static void draw_time_row(void);
 static void draw_status_row(void);
-static void draw_hint_row(void);
+// static void draw_hint_row(void);
 static void draw_ringing_screen(void);
-static void draw_text(uint8_t x, uint8_t y, const char *text, bool inverted);
+// static void draw_text(uint8_t x, uint8_t y, const char *text, bool inverted);
 static void format_time_string(char *buffer);
 static void move_selection(int8_t delta);
 static void enter_edit_mode(uint32_t now_ms);
@@ -311,7 +316,7 @@ static void render_screen(void)
         {
                 draw_time_row();
                 draw_status_row();
-                draw_hint_row();
+                // draw_hint_row();
         }
         display_flush_rows(STATUS_BAR_HEIGHT, (uint8_t) (DISPLAY_HEIGHT - 1U));
         g_alarm.last_refresh_ms = now_ms;
@@ -322,17 +327,14 @@ static void draw_time_row(void)
 {
         char buffer[6];
         format_time_string(buffer);
-        bool highlighted = (g_alarm.selection_index == 0U);
-        if (highlighted)
-        {
-                        display_fill_rect(0U, ALARM_TIME_ROW_Y, DISPLAY_WIDTH, 16U, true);
-        }
-        uint8_t width = 40U;
-        uint8_t start_x = (DISPLAY_WIDTH > width) ? (uint8_t) ((DISPLAY_WIDTH - width) / 2U) : 0U;
+        uint8_t start_x = (DISPLAY_WIDTH > ALARM_TIME_TOTAL_WIDTH) ?
+                (uint8_t) ((DISPLAY_WIDTH - ALARM_TIME_TOTAL_WIDTH) / 2U) : 0U;
+        uint8_t center_row_y = ALARM_TIME_ROW_Y;
+        display_draw_arrow(ALARM_ARROW_COLUMN_X, ALARM_TIME_ARROW_Y, g_alarm.selection_index == 0U);
         for (uint8_t i = 0U; i < 5U; i++)
         {
                 bool visible = true;
-                if (g_alarm.editing && g_alarm.selection_index == 0U)
+                if (g_alarm.editing)
                 {
                         for (uint8_t d = 0U; d < ALARM_EDIT_DIGITS; d++)
                         {
@@ -343,29 +345,33 @@ static void draw_time_row(void)
                                 }
                         }
                 }
-                display_draw_glyph8x16_custom((uint8_t) (start_x + i * 8U), ALARM_TIME_ROW_Y, buffer[i], visible, highlighted ? false : true, !highlighted);
+                uint8_t draw_x = (uint8_t) (start_x + i * 13U);
+                display_fill_rect(draw_x, center_row_y, 12U, 20U, false);
+                if (!visible)
+                {
+                        continue;
+                }
+                uint8_t glyph_index = (buffer[i] == ':') ? 10U : (uint8_t) (buffer[i] - '0');
+                display_draw_glyph12x24_custom(draw_x, center_row_y, glyph_index, true, true, false);
         }
 }
 
 static void draw_status_row(void)
 {
-        bool highlighted = (g_alarm.selection_index == 1U);
-        if (highlighted)
+        display_draw_arrow(ALARM_ARROW_COLUMN_X, ALARM_STATUS_ARROW_Y, g_alarm.selection_index == 1U);
+        bool toggled = g_alarm.config.enabled;
+        const uint8_t *const enabled_glyphs[3] = {zh_yi_already_16x16, zh_kai_16x16, zh_qi_enable_16x16};
+        const uint8_t *const disabled_glyphs[3] = {zh_yi_already_16x16, zh_guan_16x16, zh_bi_16x16};
+        const uint8_t *const *glyphs = toggled ? enabled_glyphs : disabled_glyphs;
+        uint8_t total_width = 16U * 3U;
+        uint8_t start_x = (DISPLAY_WIDTH > total_width) ? (uint8_t) ((DISPLAY_WIDTH - total_width) / 2U) : 0U;
+        for (uint8_t i = 0; i < 3U; i++)
         {
-                display_fill_rect(0U, ALARM_STATUS_ROW_Y, DISPLAY_WIDTH, 16U, true);
+                const uint8_t *glyph = glyphs[i];
+                uint8_t draw_x = (uint8_t) (start_x + i * 16U);
+                display_fill_rect(draw_x, ALARM_STATUS_ROW_Y, 16U, 16U, false);
+                display_draw_icon16x16(draw_x, ALARM_STATUS_ROW_Y, glyph, false);
         }
-        const char *text = g_alarm.config.enabled ? "[ENABLED]" : "[DISABLED]";
-        uint8_t width = (uint8_t) (strlen(text) * 8U);
-        uint8_t start_x = (DISPLAY_WIDTH > width) ? (uint8_t) ((DISPLAY_WIDTH - width) / 2U) : 0U;
-        draw_text(start_x, ALARM_STATUS_ROW_Y, text, highlighted);
-}
-
-static void draw_hint_row(void)
-{
-        const char *text = "K1 EDIT  K4 EXIT";
-        uint8_t width = (uint8_t) (strlen(text) * 8U);
-        uint8_t start_x = (DISPLAY_WIDTH > width) ? (uint8_t) ((DISPLAY_WIDTH - width) / 2U) : 0U;
-        draw_text(start_x, ALARM_HINT_ROW_Y, text, false);
 }
 
 static void draw_ringing_screen(void)
@@ -383,13 +389,6 @@ static void draw_ringing_screen(void)
         // draw_text(prompt_x, prompt_y, prompt, false);
 }
 
-static void draw_text(uint8_t x, uint8_t y, const char *text, bool inverted)
-{
-        for (uint8_t i = 0U; text[i] != '\0'; i++)
-        {
-                display_draw_glyph8x16_custom((uint8_t) (x + i * 8U), y, text[i], true, inverted ? false : true, !inverted);
-        }
-}
 
 static void format_time_string(char *buffer)
 {
@@ -444,13 +443,22 @@ static void adjust_current_digit(int8_t direction)
         {
                 return;
         }
-        if (g_alarm.edit_index < 2U)
+        switch (g_alarm.edit_index)
         {
-                adjust_hour((int8_t) ((g_alarm.edit_index == 0U) ? (direction * 10) : direction));
-        }
-        else
-        {
-                adjust_minute((int8_t) ((g_alarm.edit_index == 2U) ? (direction * 10) : direction));
+                case 0:
+                        adjust_minute(direction);
+                        break;
+                case 1:
+                        adjust_minute((int8_t) (direction * 10));
+                        break;
+                case 2:
+                        adjust_hour(direction);
+                        break;
+                case 3:
+                        adjust_hour((int8_t) (direction * 10));
+                        break;
+                default:
+                        return;
         }
         g_alarm.force_redraw = true;
         g_alarm.last_trigger_token = 0U;

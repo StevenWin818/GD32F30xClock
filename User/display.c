@@ -190,11 +190,20 @@ void display_draw_arrow(uint8_t x, uint8_t y, bool visible)
 
 void display_draw_glyph12x24(uint8_t x, uint8_t y, uint8_t glyph_index, bool visible)
 {
-        fb_fill_rect(x, y, 12U, FONT12X24_VISIBLE_HEIGHT, false);
-        if (visible && glyph_index < 11U)
+        display_draw_glyph12x24_custom(x, y, glyph_index, visible, true, true);
+}
+
+void display_draw_glyph12x24_custom(uint8_t x, uint8_t y, uint8_t glyph_index, bool visible, bool color, bool clear_background)
+{
+        if (clear_background)
         {
-                fb_draw_bitmap(x, y, 12U, FONT12X24_VISIBLE_HEIGHT, font12x24_digits[glyph_index]);
+                fb_fill_rect(x, y, 12U, FONT12X24_VISIBLE_HEIGHT, false);
         }
+        if (!visible || glyph_index >= 11U)
+        {
+                return;
+        }
+        fb_draw_bitmap_with_color(x, y, 12U, FONT12X24_VISIBLE_HEIGHT, font12x24_digits[glyph_index], color);
 }
 
 void display_draw_icon16x16(uint8_t x, uint8_t y, const uint8_t *bitmap, bool inverted)

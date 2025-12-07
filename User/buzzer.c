@@ -4,6 +4,7 @@
 
 #define BUZZER_GPIO GPIOA
 #define BUZZER_PIN GPIO_PIN_8
+#define BUZZER_SQUARE_INTERVAL_MS 50U
 
 typedef struct
 {
@@ -11,6 +12,10 @@ typedef struct
         bool continuous;
         uint32_t deadline_ms;
         bool initialized;
+        bool square_wave;
+        uint32_t toggle_interval_ms;
+        uint32_t next_toggle_ms;
+        bool output_state;
 } buzzer_state_t;
 
 static buzzer_state_t s_buzzer = {0};
@@ -33,6 +38,10 @@ void buzzer_init(void)
         gpio_bit_reset(BUZZER_GPIO, BUZZER_PIN);
         s_buzzer.active = false;
         s_buzzer.continuous = false;
+        s_buzzer.square_wave = false;
+        s_buzzer.toggle_interval_ms = 0U;
+        s_buzzer.next_toggle_ms = 0U;
+        s_buzzer.output_state = false;
         s_buzzer.initialized = true;
 }
 
@@ -46,6 +55,10 @@ void buzzer_start_timed(uint32_t duration_ms, uint32_t now_ms)
         gpio_bit_set(BUZZER_GPIO, BUZZER_PIN);
         s_buzzer.active = true;
         s_buzzer.continuous = false;
+        s_buzzer.square_wave = false;
+        s_buzzer.toggle_interval_ms = 0U;
+        s_buzzer.next_toggle_ms = 0U;
+        s_buzzer.output_state = true;
         s_buzzer.deadline_ms = now_ms + duration_ms;
 }
 
@@ -54,6 +67,10 @@ void buzzer_start_continuous(void)
         gpio_bit_set(BUZZER_GPIO, BUZZER_PIN);
         s_buzzer.active = true;
         s_buzzer.continuous = true;
+        s_buzzer.square_wave = true;
+        s_buzzer.toggle_interval_ms = BUZZER_SQUARE_INTERVAL_MS;
+        s_buzzer.next_toggle_ms = 0U;
+        s_buzzer.output_state = true;
 }
 
 void buzzer_stop(void)
@@ -61,15 +78,43 @@ void buzzer_stop(void)
         gpio_bit_reset(BUZZER_GPIO, BUZZER_PIN);
         s_buzzer.active = false;
         s_buzzer.continuous = false;
+        s_buzzer.square_wave = false;
+        s_buzzer.toggle_interval_ms = 0U;
+        s_buzzer.next_toggle_ms = 0U;
+        s_buzzer.output_state = false;
 }
 
 void buzzer_task(uint32_t now_ms)
 {
-        if (!s_buzzer.active || s_buzzer.continuous)
+        if (!s_buzzer.active)
         {
                 return;
         }
-        if (time_reached(now_ms, s_buzzer.deadline_ms))
+
+        if (s_buzzer.square_wave && s_buzzer.toggle_interval_ms > 0U)
+        {
+                if (s_buzzer.next_toggle_ms == 0U)
+                {
+                        s_buzzer.next_toggle_ms = now_ms + s_buzzer.toggle_interval_ms;
+                        return;
+                }
+                if (time_reached(now_ms, s_buzzer.next_toggle_ms))
+                {
+                        s_buzzer.output_state = !s_buzzer.output_state;
+                        if (s_buzzer.output_state)
+                        {
+                                gpio_bit_set(BUZZER_GPIO, BUZZER_PIN);
+                        }
+                        else
+                        {
+                                gpio_bit_reset(BUZZER_GPIO, BUZZER_PIN);
+                        }
+                        s_buzzer.next_toggle_ms = now_ms + s_buzzer.toggle_interval_ms;
+                }
+                return;
+        }
+
+        if (!s_buzzer.continuous && time_reached(now_ms, s_buzzer.deadline_ms))
         {
                 buzzer_stop();
         }

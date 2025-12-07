@@ -51,6 +51,11 @@ extern const uint8_t zh_san_16x16[32];
 extern const uint8_t zh_si_16x16[32];
 extern const uint8_t zh_wu_16x16[32];
 extern const uint8_t zh_liu_16x16[32];
+extern const uint8_t zh_yi_already_16x16[32];
+extern const uint8_t zh_kai_16x16[32];
+extern const uint8_t zh_qi_enable_16x16[32];
+extern const uint8_t zh_guan_16x16[32];
+extern const uint8_t zh_bi_16x16[32];
 extern const uint8_t time_up_bitmap_96x24[TIME_UP_BITMAP_BYTES];
 
 #endif /* FONTS_H */

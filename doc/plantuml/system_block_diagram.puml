@@ -1,0 +1,52 @@
+@startuml system_block_diagram
+' 系统框图 - GD32F30xClock
+' 说明：展示 MCU、外设 (LCD、RTC、GPS、Keypad、Buzzer)、Flash 及各模块之间的主要连接与交互
+
+skinparam defaultFontName "Microsoft Yahei"
+skinparam monochrome true
+skinparam shadowing false
+skinparam componentStyle uml2
+
+rectangle "GD32F30x MCU" as MCU {
+  component "主控: 应用与调度 (main)" as main
+  component "时钟主界面 (clock_app)" as clock
+  component "秒表 (stopwatch_app)" as stopwatch
+  component "倒计时 (countdown_app)" as countdown
+  component "闹钟 (alarm_app)" as alarm
+  component "设置 (settings_app)" as settings
+  component "显示驱动 (display)" as display
+  component "按键驱动 (keypad)" as keypad
+  component "RTC 驱动 (rtc_ds3231)" as rtc
+  component "GPS 驱动 (gps_gtu8)" as gps
+  component "蜂鸣器驱动 (buzzer)" as buzzer
+  component "Flash 持久化 (flash_storage)" as flash
+}
+
+rectangle "ST7920 LCD" as LCD
+rectangle "DS3231 RTC" as RTC
+rectangle "GT-U8 GPS" as GPS
+rectangle "Keypad (PA0..PA3)" as KEYPAD
+rectangle "Buzzer (PA8)" as BUZZER
+rectangle "Flash (内部)" as FLASH
+
+
+MCU -down-> LCD : 并行数据/控制 (PB0..PB12)
+MCU -right-> RTC : 软件 I2C (PB13/SCL PB14/SDA)
+MCU -right-> GPS : UART (PA9/PA10)
+MCU -left-> KEYPAD : 按键输入 (PA0..PA3)
+MCU -left-> BUZZER : 蜂鸣器 (PA8)
+MCU -down-> FLASH : 内部闪存
+
+main ..> display : 绘制/刷新
+main ..> rtc : 时间读写
+main ..> gps : GPS 报文解析
+main ..> flash : 配置保存/加载
+main ..> keypad : 轮询按键事件
+main ..> buzzer : 控制蜂鸣器
+
+note left of MCU
+  每个子模块遵循 init/enter/loop/exit
+  主循环 (main.c) 负责调度
+end note
+
+@enduml

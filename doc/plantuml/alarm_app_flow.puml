@@ -1,0 +1,11 @@
+@startuml alarm_app_flow
+' 闹钟页主循环（中文说明）
+skinparam defaultFontName "Microsoft Yahei"
+start
+:获取当前时间 (now_ms)
+:处理按键（编辑/确认/停止响铃）
+:管理光标闪烁与界面刷新
+:若到达闹钟时间且启用则进入响铃并启动蜂鸣器
+:按键可以停止响铃或退出页面
+stop
+@enduml

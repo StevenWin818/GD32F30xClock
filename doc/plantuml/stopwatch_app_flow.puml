@@ -1,0 +1,11 @@
+@startuml stopwatch_app_flow
+' 秒表主循环（中文说明）
+skinparam defaultFontName "Microsoft Yahei"
+start
+:获取当前时间 (now_ms)
+:处理按键与圈次/翻页逻辑
+:更新内部计时器（支持 10ms tick）
+:按需更新显示（主时间 / 圈次列表）
+:检查是否收到退出事件；若是则退出秒表页并返回
+stop
+@enduml

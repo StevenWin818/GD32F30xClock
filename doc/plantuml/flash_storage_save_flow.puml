@@ -1,0 +1,14 @@
+skinparam defaultFontName "Microsoft Yahei"
+@startuml flash_storage_save_flow
+' Flash 持久化保存（双槽策略）
+skinparam defaultFontName "Microsoft Yahei"
+start
+:探测 flash 页大小与可用区域并配置两个槽位（A/B）
+:读取两个槽位找到当前最新有效的 blob（version, crc 校验）
+:选定备用槽作为写入目标（交替使用 A/B）
+:将要写入的数据打包为 blob，设置 magic 与版本号并计算 CRC
+:擦除目标槽页并按字写入 blob
+:读取写回后的数据并验证 CRC 确认写入成功
+:写入成功后返回 ok（否则返回失败）
+stop
+@enduml

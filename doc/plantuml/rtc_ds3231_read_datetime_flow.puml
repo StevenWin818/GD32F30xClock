@@ -1,0 +1,12 @@
+@startuml rtc_ds3231_read_datetime_flow
+' DS3231 读取时间（中文说明）
+skinparam defaultFontName "Microsoft Yahei"
+start
+:发起 I2C 起始条件并发送 设备写地址
+:写入寄存器地址 0x00（秒寄存器起点）
+:重新发起起始并发送 设备读地址
+:连续读取 7 字节（秒/分/时/星期/日/月/年）并对各字节进行 BCD 转换
+:结束 I2C 传输
+:将解析后的时间保存到 rtc_datetime_t 返回给上层
+stop
+@enduml

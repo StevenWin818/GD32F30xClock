@@ -1,0 +1,10 @@
+@startuml settings_app_flow
+' 设置页主循环（中文说明）
+skinparam defaultFontName "Microsoft Yahei"
+start
+:获取当前时间 (now_ms)
+:处理按键（上/下选择，切换 ON/OFF）
+:更新显示（状态行或整页重绘）
+:若收到退出事件则退出并返回上层
+stop
+@enduml

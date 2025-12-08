@@ -1,0 +1,29 @@
+@startuml main_flow
+' 主循环（中文概述）
+skinparam defaultFontName "Microsoft Yahei"
+start
+:系统与外设初始化 (NVIC, SystemClock, Systick);
+:初始化 Flash 与各模块 (clock/stopwatch/countdown/alarm/settings/status_bar/clock_face);
+:尝试从 Flash 恢复设置与闹钟配置;
+:设置初始界面: 时钟 (CLOCK);
+while (true)
+  :定期调用后台任务 (例如倒计时与闹钟的 background_tick);
+  ' 根据当前界面 (mode) 调用对应 loop，并根据返回或事件切换界面
+  if (当前为 主时钟) then (是)
+    :调用 主时钟 loop (clock_app_loop);
+    :检查闹钟/倒计时是否需要弹出警报并进入相应页面;
+    :根据返回事件进入秒表/倒计时/闹钟/设置/表盘等;
+  else if (当前为 秒表) then (是)
+    :调用 秒表 loop，若收到退出事件则返回上层界面；
+  else if (当前为 表盘) then (是)
+    :调用 表盘 loop 并处理可能的警报或返回事件；
+  else if (当前为 设置) then (是)
+    :调用 设置 loop 并处理退出事件；
+  else if (当前为 倒计时) then (是)
+    :调用 倒计时 loop 并处理隐藏/退出事件；
+  else if (当前为 闹钟) then (是)
+    :调用 闹钟 loop 并处理退出事件；
+  endif
+endwhile
+stop
+@enduml

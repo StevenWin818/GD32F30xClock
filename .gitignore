@@ -11,11 +11,11 @@
 !/project/*.uvoptx
 !/project/*.uvprojx
 
-stm32f103ve.code-workspace
+GD32F303Clock.code-workspace
 
 /build/GD32F30X_HD/*
-!/build/GD32F30X_HD/stm32f103ve.axf
-!/build/GD32F30X_HD/stm32f103ve.hex
+!/build/GD32F30X_HD/GD32F303Clock.axf
+!/build/GD32F30X_HD/GD32F303Clock.hex
 .cmsis/
 
 *.log

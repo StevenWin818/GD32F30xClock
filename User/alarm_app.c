@@ -514,13 +514,6 @@ static void draw_ringing_screen(void)
                 (uint8_t) ((DISPLAY_WIDTH - TIME_UP_BITMAP_WIDTH) / 2U + 12U) : 0U;
         display_draw_bitmap_region(start_x, ALARM_TIME_ROW_Y,
                 TIME_UP_BITMAP_WIDTH, TIME_UP_BITMAP_HEIGHT, time_up_bitmap_96x24, true);
-
-        // const char *prompt = "PRESS KEY";
-        // uint8_t prompt_width = (uint8_t) (strlen(prompt) * 8U);
-        // uint8_t prompt_x = (DISPLAY_WIDTH > prompt_width) ?
-        //         (uint8_t) ((DISPLAY_WIDTH - prompt_width) / 2U) : 0U;
-        // uint8_t prompt_y = (uint8_t) (ALARM_TIME_ROW_Y + TIME_UP_BITMAP_HEIGHT + 4U);
-        // draw_text(prompt_x, prompt_y, prompt, false);
 }
 
 

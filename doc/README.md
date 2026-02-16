@@ -42,3 +42,13 @@ java -jar plantuml.jar -tpng doc\plantuml\ui_state_machine.puml
 java -jar plantuml.jar -tpng doc\plantuml\main_flow.puml
 ```
 
+额外工具与故障排查：
+- 我们已提供脚本 `doc/plantuml/render_plantuml.ps1` 可一次性渲染目录下的所有 `.puml` 文件。
+- 若出现某些图无法渲染或乱码：
+   1. 请确认 plantuml.jar 使用 `-charset UTF-8` 参数或通过环境变量设置 `-Dfile.encoding=UTF-8`，示例：
+```powershell
+java -Dfile.encoding=UTF-8 -jar plantuml.jar -charset UTF-8 -tpng doc\plantuml\*.puml
+```
+   2. 若仍出现中文显示问题，尝试安装合适的 CJK 字体（如 Noto Sans CJK、Microsoft YaHei），或在 `.puml` 文件中注释/移除 `skinparam defaultFontName` 设置以使用渲染环境的默认字体。
+   3. 我们还提供 `doc/plantuml/validate_puml.ps1`，用于检查每个 `.puml` 是否以 `@startuml` 开头、以 `@enduml` 结尾，并检测 `skinparam` 是否出现在 `@startuml` 之前（这会导致某些渲染器失败）。
+

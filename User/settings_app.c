@@ -48,7 +48,7 @@ static settings_app_state_t g_settings =
 
 static settings_app_event_t g_pending_event = SETTINGS_APP_EVENT_NONE;
 
-/* 设置项寄存器数组（方便统一处理） */
+/* 设置项寄存器数组 */
 static bool *const kSettingValues[SETTINGS_ITEM_MAX] =
 {
         &g_settings.hourly_chime_enabled,

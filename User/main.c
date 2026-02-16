@@ -50,7 +50,7 @@ int main(void)
         countdown_app_init();
         alarm_app_init();
         settings_app_init();
-        /* Attempt to restore persisted settings and alarm (before per-app inits) */
+        // 从 flash 恢复设置（如果存在），包括设置页选项与闹钟配置
         flash_storage_blob_t blob;
         if (flash_storage_load(&blob))
         {

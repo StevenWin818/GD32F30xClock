@@ -109,7 +109,6 @@ static bool read_blob_from_addr(uint32_t addr, flash_storage_blob_t *out)
     return (calc == out->crc);
 }
 
-/* Check which page contains the newest valid blob (highest version). Return false if none exists. */
 /* 在两个槽中查找有效且版本号最新的 blob，返回该地址与内容。 */
 static bool find_latest_blob(uint32_t *out_addr, flash_storage_blob_t *out_blob)
 {
@@ -133,7 +132,7 @@ static bool find_latest_blob(uint32_t *out_addr, flash_storage_blob_t *out_blob)
         *out_blob = b;
         return true;
     }
-    /* both valid, pick higher version */
+    /* 两个槽都有效，比较版本号选择较新的 */
     if (a.version >= b.version)
     {
         *out_addr = g_region.slot_a_addr;

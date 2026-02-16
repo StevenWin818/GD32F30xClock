@@ -1,6 +1,6 @@
-# GD32F30xClock 固件说明（中文）
+# GD32F30xClock 固件说明
 
-✅ 本项目为基于 GD32F30x 系列 MCU 的电子钟固件。内容涵盖钟表主界面、秒表、倒计时、闹钟与设置等子应用。项目以 Keil/MDK 项目为主，使用 ST7920 LCD（并基于帧缓冲）显示位图字模和图标，采用 DS3231 RTC 作为主要时钟源，并支持通过 GPS（GT-U8）授时。代码组织清晰，模块分层，便于扩展与移植。
+本项目为基于 GD32F30x 系列 MCU 的电子钟固件。内容涵盖钟表主界面、秒表、倒计时、闹钟与设置等子应用。项目以 Keil/MDK 项目为主，使用 ST7920 LCD（并基于帧缓冲）显示位图字模和图标，采用 DS3231 RTC 作为主要时钟源，并支持通过 GPS（GT-U8）授时。代码组织清晰，模块分层，便于扩展与移植。
 
 ---
 
@@ -70,7 +70,7 @@
 
 ---
 
-## 人机交互（HMI）说明 ⚙️
+## 人机交互（HMI）说明
 四个按键（K1..K4）带有短按（SHORT）与长按（LONG）能力：
 
 通用按键行为（在不同页面略有差别）：
@@ -110,7 +110,7 @@
 
 ---
 
-## 功能与人机交互（详细说明） 📝
+## 功能与人机交互（详细说明）
 下面对各个模块的行为、UI 交互和关键流程做更详细的说明，帮助开发者与测试人员理解状态转换、按键响应、和与外设（RTC/GPS/Flash）交互的期望行为。
 
 ### 总体 UI / 刷新策略
@@ -191,7 +191,7 @@
 
 ---
 
-## 模块说明（源文件要点）🔧
+## 模块说明（源文件要点）
 以下是项目中主要模块与职责：
 - `main.c`：系统初始化、APP 入口、模式切换（`APP_MODE_*`）、全局 background tick 与事件循环
 - `bsp_systick.c`：系统定时（毫秒级）用于按键去抖、动画、tick 等
@@ -206,7 +206,7 @@
 
 ---
 
-## 构建与烧写（快速上手）🚀
+## 构建与烧写（快速上手）
 项目默认使用 Keil/MDK 构建 (Project 文件位于 `Project/`)：
 1. 打开 `Project/MyGD32F30X.uvprojx`（Keil uVision5）
 2. 选择目标芯片（GD32F30x）并配置工具链
@@ -248,7 +248,7 @@ VS Code / EIDE 任务：
 
 ---
 
-## 调试建议与开发说明 🧭
+## 调试建议与开发说明
 - 调试串口：当前项目未包含通用日志输出接口。若需要打印调试信息，请使用 `usart`（例如 `USART1`）或板上调试器。
 - 修改配置（例如时区或默认闹钟）可在 `clock_app.c` 中更改 `TIME_ZONE_OFFSET` 或 `alarm_app` 默认时间。
 - 增加图标或语言：`fonts.c` 提供字模数组，若要添加汉字或图标请在 `fonts.c` 与 `fonts.h` 中添加相应的数据。
@@ -278,12 +278,10 @@ Q: 如何修改默认时间/闹钟？
 ---
 
 ## 联系与致谢
-- 作者/维护者：请查看仓库提交记录或 `Project/` 中的项目元信息
+- 作者/维护者：[Steven](https://github.com/StevenWin818)
 - 硬件参考：GD32F30x 数据手册、ST7920 LCD、DS3231 RTC、GT-U8 GPS 模块
-
----
-
-如果你希望我把 README 文件写入仓库（`README.md`），或者补充更详细的引脚接线图、UML 状态图或快速上手视频/截图，请告诉我我该补充哪些内容。我可以继续完善 README（包含示意图 / wiring diagram / code-snippets）。
+- 感谢 [zhdzhd](https://shequ.stmicroelectronics.cn/home.php?mod=space&do=thread&view=me&from=space&type=thread&fid=1328&uid=79432) 提供的字模取模软件 [PCtoLCD2018](https://shequ.stmicroelectronics.cn/thread-616886-1-1.html)
+- 感谢 [Gemini](https://Gemini.google.com) 提供技术支持和问题分析
 
 ---
 

@@ -26,3 +26,5 @@ GD32F303Clock.code-workspace
 
 temp*
 Temp*
+
+doc/plantuml/

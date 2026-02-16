@@ -129,13 +129,13 @@ static uint8_t i2c_read_byte(bool ack)
         return data;
 }
 
-/* BCD 转二进制（例如 0x21 => 21） */
+/* BCD 转二进制 */
 static uint8_t bcd_to_bin(uint8_t value)
 {
         return (uint8_t) (((value >> 4U) * 10U) + (value & 0x0FU));
 }
 
-/* 二进制转 BCD（例如 21 => 0x21） */
+/* 二进制转 BCD */
 static uint8_t bin_to_bcd(uint8_t value)
 {
         return (uint8_t) (((value / 10U) << 4U) | (value % 10U));
@@ -248,7 +248,7 @@ bool rtc_ds3231_write_datetime(const rtc_datetime_t *dt)
         return true;
 }
 
-// 读取温度（单位：摄氏度 * 100），例如 2534 => 25.34°C
+// 读取温度（单位：摄氏度 * 100）
 bool rtc_ds3231_read_temperature(int16_t *temp_centi)
 {
         if (temp_centi == NULL)

@@ -118,7 +118,7 @@ static bool time_reached(uint32_t now_ms, uint32_t deadline_ms)
         return ((int32_t) (now_ms - deadline_ms)) >= 0;
 }
 
-// 更新采样：从 RTC 采集当前时间与温度（有间隔采样，避免总是读取硬件）
+// 从 RTC 采集当前时间与温度
 static void update_samples(uint32_t now_ms)
 {
         if (!s_bar.time_valid || time_reached(now_ms, s_bar.next_time_sample_ms))
@@ -368,7 +368,6 @@ static uint8_t draw_small_text(uint8_t x, const char *text)
                 display_draw_bitmap_region(cursor, 0U, STATUS_BAR_DIGIT_WIDTH, STATUS_BAR_HEIGHT, glyph, false);
                 cursor = (uint8_t) (cursor + STATUS_BAR_DIGIT_WIDTH);
                 drawn_glyphs++;
-                /* Add spacing if more glyphs remain */
                 uint8_t remaining = 0U;
                 for (uint8_t j = (uint8_t) (i + 1U); text[j] != '\0'; j++)
                 {

@@ -221,16 +221,12 @@ void display_draw_glyph12x24_custom(uint8_t x, uint8_t y, uint8_t glyph_index, b
 void display_draw_icon16x16(uint8_t x, uint8_t y, const uint8_t *bitmap, bool inverted)
 {
     if (inverted) {
-        // 反色模式（选中状态）：依然需要画一个白色背景块
         fb_fill_rect(x, y, 16U, 16U, true);
         if (bitmap != NULL) {
             fb_draw_bitmap_with_color(x, y, 16U, 16U, bitmap, false);
         }
     } else {
-        // 正常模式：【关键修改】注释掉下面这行清空背景的代码
-        // fb_fill_rect(x, y, 16U, 16U, false);
-
-        // 这样就变成了“透明叠加”绘制，只画字模中有点的地方
+        // 透明叠加绘制，只画字模中有点的地方
         if (bitmap != NULL) {
             fb_draw_bitmap_with_color(x, y, 16U, 16U, bitmap, true);
         }

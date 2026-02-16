@@ -387,8 +387,6 @@ static bool time_reached(uint32_t now_ms, uint32_t deadline_ms)
 static uint8_t time_text_start_x(void)
 {
     uint32_t total_width = TIME_CHAR_WIDTH * TIME_CHAR_COUNT + TIME_CHAR_SPACING * (TIME_CHAR_COUNT - 1U);
-
-    // --- 修改为 ---
     // 直接基于 DISPLAY_WIDTH (128) 进行居中计算
     if (total_width >= DISPLAY_WIDTH) {
         return 0U;
@@ -1544,9 +1542,8 @@ static void move_function_selection(int8_t delta)
 }
 
 /*
- * @brief 请求进入子功能（通过设置 g_pending_event，让主循环切换到对应 APP）
- *
- * 注意：此处仅设置事件，真正的进入逻辑由 main() 中的切换分支执行。
+ * @brief 请求进入子功能，通过设置 g_pending_event，让主循环切换到对应 APP
+ * 此处仅设置事件，真正的进入逻辑由 main() 中的切换分支执行。
  */
 static void request_feature_launch(clock_feature_t feature)
 {

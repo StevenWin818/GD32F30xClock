@@ -1,4 +1,5 @@
 #include "keypad.h"
+#include "gd32f30x.h"
 #include "gd32f30x_gpio.h"
 #include "gd32f30x_rcu.h"
 
@@ -27,12 +28,12 @@ typedef struct
         uint32_t press_timestamp;
         bool long_reported;
         uint32_t repeat_deadline_ms;
-        uint8_t events;
+        volatile uint8_t events;
 } keypad_state_t;
 
 static keypad_state_t g_keypad[KEYPAD_COUNT];
 static uint32_t g_next_sample_ms = 0U;
-static bool g_keypad_ready = false;
+static volatile bool g_keypad_ready = false;
 
 static const uint16_t kKeypadPins[KEYPAD_COUNT] =
 {
@@ -131,7 +132,10 @@ uint8_t keypad_take_events(keypad_button_t id)
         {
                 return 0U;
         }
+        uint32_t primask = __get_PRIMASK();
+        __disable_irq();
         uint8_t events = g_keypad[id].events;
         g_keypad[id].events = 0U;
+        __set_PRIMASK(primask);
         return events;
 }

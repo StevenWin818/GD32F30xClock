@@ -92,8 +92,8 @@ static uint8_t lap_view_max_offset(void);
 void stopwatch_app_init(void)
 {
         memset(&g_sw, 0, sizeof(g_sw));
-        keypad_init();
-        display_init();
+
+
         stopwatch_reset_all(systick_now());
         stopwatch_force_full_redraw();
         stopwatch_mark_time_dirty();

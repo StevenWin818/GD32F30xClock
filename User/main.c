@@ -9,6 +9,11 @@
 #include "status_bar.h"
 #include "settings_app.h"
 #include "flash_storage.h"
+#include "keypad.h"
+#include "buzzer.h"
+#include "display.h"
+#include "rtc_ds3231.h"
+#include "gps_gtu8.h"
 #include <stdbool.h>
 
 /*
@@ -44,6 +49,11 @@ int main(void)
         nvic_priority_group_set(NVIC_PRIGROUP_PRE2_SUB2);
         SystemCoreClockUpdate();
         systick_init();
+        keypad_init();
+        buzzer_init();
+        display_init();
+        rtc_ds3231_init();
+        gps_gtu8_init();
         flash_storage_init();
         clock_app_init();
         stopwatch_app_init();
@@ -139,8 +149,6 @@ int main(void)
                         }
                         case APP_MODE_CLOCK_FACE:
                         {
-                                countdown_app_background_tick();
-                                alarm_app_background_tick();
                                 stopwatch_app_background_tick();
                                 clock_app_background_tick();
                                 if (alarm_app_should_enter_alert())
@@ -207,8 +215,6 @@ int main(void)
                         }
                         case APP_MODE_SETTINGS:
                         {
-                                countdown_app_background_tick();
-                                alarm_app_background_tick();
                                 stopwatch_app_background_tick();
                                 clock_app_background_tick();
                                 if (alarm_app_should_enter_alert())
@@ -281,7 +287,6 @@ int main(void)
                         {
                                 clock_app_background_tick();
                                 stopwatch_app_background_tick();
-                                countdown_app_background_tick();
                                 alarm_app_event_t alarm_evt = alarm_app_loop();
                                 if (alarm_evt == ALARM_APP_EVENT_EXIT)
                                 {

@@ -23,7 +23,7 @@ void gps_gtu8_poll(void);
 /* 非阻塞取一次 GPS 修正（若未就绪返回 false） */
 bool gps_gtu8_take_fix(rtc_datetime_t *dt);
 /* 阻塞等待 GPS 修正（小心在主循环中阻塞） */
-void gps_gtu8_wait_for_fix(rtc_datetime_t *dt);
+bool gps_gtu8_wait_for_fix(rtc_datetime_t *dt, uint32_t timeout_ms);
 
 #ifdef __cplusplus
 }

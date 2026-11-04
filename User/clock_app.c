@@ -266,12 +266,12 @@ void clock_app_init(void)
 {
         memset(&g_now, 0, sizeof(g_now));
         memset(&g_ui, 0, sizeof(g_ui));
-        buzzer_init();
-        keypad_init();
-        display_init();
-        buzzer_init();
-        rtc_ds3231_init();
-        gps_gtu8_init();
+
+
+
+
+
+
 
         rtc_datetime_t rtc_dt;
         if (rtc_ds3231_read_datetime(&rtc_dt))
@@ -770,7 +770,7 @@ static void handle_k2_action(bool increment)
         {
                 if (g_ui.cursor_line == CURSOR_LINE_FUNCTION)
                 {
-                        move_function_selection(increment ? 1 : -1);
+                        move_function_selection(increment ? -1 : 1);
                 }
                 return;
         }

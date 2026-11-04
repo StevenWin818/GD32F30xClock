@@ -31,7 +31,7 @@
 #define CLOCK_FACE_CENTER_Y               31
 #define CLOCK_FACE_BYTES_PER_COLUMN       ((CLOCK_FACE_HEIGHT + 7U) / 8U)
 #define CLOCK_FACE_BUFFER_SIZE            (CLOCK_FACE_WIDTH * CLOCK_FACE_BYTES_PER_COLUMN)
-#define CLOCK_FACE_REFRESH_MS             80U
+#define CLOCK_FACE_ANIM_REFRESH_MS        40U
 #define CLOCK_FACE_RIGHT_X                (CLOCK_FACE_WIDTH + 2U)
 #define CLOCK_FACE_RIGHT_WIDTH            (DISPLAY_WIDTH - CLOCK_FACE_RIGHT_X)
 #define DEG_TO_RAD                        (3.14159265f / 180.0f)
@@ -106,6 +106,12 @@ typedef struct
     uint32_t carousel_anim_start_ms;
     int16_t carousel_scroll_px;
     int8_t carousel_direction;
+    uint8_t last_rendered_second;
+    uint8_t last_rendered_minute;
+    uint8_t last_rendered_hour;
+    int16_t last_rendered_temp;
+    bool last_rendered_show_weekday;
+    bool has_rendered_once;
 } clock_face_state_t;
 
 static clock_face_state_t g_state;
@@ -136,7 +142,7 @@ static void update_carousel_animation(uint32_t now_ms);
 static void draw_small_feature_icon(clock_face_feature_t feature, int16_t center_x);
 static void draw_large_feature_icon(clock_face_feature_t feature, int16_t center_x);
 static void draw_small_text(uint8_t x, uint8_t y, const char *text);
-static void start_feature_animation(uint32_t now_ms);
+static void start_feature_animation(uint32_t now_ms, int8_t direction);
 static clock_face_feature_t feature_prev(clock_face_feature_t feature);
 static clock_face_feature_t feature_next(clock_face_feature_t feature);
 static clock_face_page_event_t feature_to_event(clock_face_feature_t feature);
@@ -156,18 +162,30 @@ void clock_face_page_init(void)
     g_state.carousel_anim_start_ms = 0U;
     g_state.carousel_scroll_px     = 0;
     g_state.carousel_direction     = 0;
+    g_state.last_rendered_second   = 0xFF;
+    g_state.last_rendered_minute   = 0xFF;
+    g_state.last_rendered_hour     = 0xFF;
+    g_state.last_rendered_temp     = 0x7FFF;
+    g_state.last_rendered_show_weekday = false;
+    g_state.has_rendered_once      = false;
 }
 
 void clock_face_page_enter(void)
 {
     ensure_template_ready();
-    g_state.force_redraw       = true;
-    g_state.last_refresh_ms    = 0U;
-    g_state.carousel_from      = g_state.current_feature;
-    g_state.carousel_to        = g_state.current_feature;
-    g_state.carousel_animating = false;
-    g_state.carousel_scroll_px = 0;
-    g_state.carousel_direction = 0;
+    g_state.force_redraw           = true;
+    g_state.last_refresh_ms        = 0U;
+    g_state.carousel_from          = g_state.current_feature;
+    g_state.carousel_to            = g_state.current_feature;
+    g_state.carousel_animating     = false;
+    g_state.carousel_scroll_px     = 0;
+    g_state.carousel_direction     = 0;
+    g_state.last_rendered_second   = 0xFF;
+    g_state.last_rendered_minute   = 0xFF;
+    g_state.last_rendered_hour     = 0xFF;
+    g_state.last_rendered_temp     = 0x7FFF;
+    g_state.last_rendered_show_weekday = false;
+    g_state.has_rendered_once      = false;
     display_clear_rows(0U, (uint8_t)(DISPLAY_HEIGHT - 1U));
     display_flush_rows(0U, (uint8_t)(DISPLAY_HEIGHT - 1U));
 }
@@ -196,13 +214,21 @@ clock_face_page_event_t clock_face_page_loop(void)
         }
     }
 
-    events = keypad_take_events(KEYPAD_K4);
-    if ((events & KEYPAD_EVENT_LONG) != 0U) {
-        return CLOCK_FACE_PAGE_EVENT_EXIT;
-    }
-    if ((events & KEYPAD_EVENT_SHORT) != 0U) {
-        start_feature_animation(now_ms);
+    events = keypad_take_events(KEYPAD_K2);
+    if ((events & (KEYPAD_EVENT_SHORT | KEYPAD_EVENT_LONG)) != 0U) {
+        start_feature_animation(now_ms, -1);
         g_state.force_redraw = true;
+    }
+
+    events = keypad_take_events(KEYPAD_K3);
+    if ((events & (KEYPAD_EVENT_SHORT | KEYPAD_EVENT_LONG)) != 0U) {
+        start_feature_animation(now_ms, 1);
+        g_state.force_redraw = true;
+    }
+
+    events = keypad_take_events(KEYPAD_K4);
+    if ((events & (KEYPAD_EVENT_SHORT | KEYPAD_EVENT_LONG)) != 0U) {
+        return CLOCK_FACE_PAGE_EVENT_EXIT;
     }
     return CLOCK_FACE_PAGE_EVENT_NONE;
 }
@@ -215,21 +241,50 @@ void clock_face_page_exit(void)
 
 static void render_screen(uint32_t now_ms)
 {
-    if (g_state.carousel_animating) {
-        g_state.force_redraw = true;
+    rtc_datetime_t now_dt;
+    clock_app_get_datetime(&now_dt);
+
+    int16_t temp_centi = 0;
+    bool temp_valid    = clock_app_get_temperature(&temp_centi);
+    bool show_weekday  = clock_face_should_show_weekday(now_dt.second, temp_valid);
+
+    bool need_redraw = false;
+
+    if (g_state.force_redraw || !g_state.has_rendered_once) {
+        need_redraw = true;
+    } else if (g_state.carousel_animating) {
+        /* 图标轮播动画中：按 40ms 高帧率刷新以保证平滑过渡 */
+        if (time_reached(now_ms, g_state.last_refresh_ms + CLOCK_FACE_ANIM_REFRESH_MS)) {
+            need_redraw = true;
+        }
+    } else {
+        /* 静止状态（方案A按需刷新）：仅当秒针走动、时间/日期变化、温度改变或显示交替时触发 */
+        if (now_dt.second != g_state.last_rendered_second ||
+            now_dt.minute != g_state.last_rendered_minute ||
+            now_dt.hour   != g_state.last_rendered_hour   ||
+            temp_centi    != g_state.last_rendered_temp   ||
+            show_weekday  != g_state.last_rendered_show_weekday) {
+            need_redraw = true;
+        }
     }
-    if (!g_state.force_redraw && !time_reached(now_ms, g_state.last_refresh_ms + CLOCK_FACE_REFRESH_MS)) {
+
+    if (!need_redraw) {
         return;
     }
 
-    rtc_datetime_t now_dt;
-    clock_app_get_datetime(&now_dt);
     update_carousel_animation(now_ms);
     render_clock_face(&now_dt);
     render_right_panel(&now_dt);
     display_flush_rows(0U, (uint8_t)(DISPLAY_HEIGHT - 1U));
-    g_state.force_redraw    = false;
-    g_state.last_refresh_ms = now_ms;
+
+    g_state.last_rendered_second       = now_dt.second;
+    g_state.last_rendered_minute       = now_dt.minute;
+    g_state.last_rendered_hour         = now_dt.hour;
+    g_state.last_rendered_temp         = temp_centi;
+    g_state.last_rendered_show_weekday = show_weekday;
+    g_state.has_rendered_once          = true;
+    g_state.force_redraw               = false;
+    g_state.last_refresh_ms            = now_ms;
 }
 
 static bool time_reached(uint32_t now_ms, uint32_t deadline_ms)
@@ -571,18 +626,23 @@ static void draw_large_feature_icon(clock_face_feature_t feature, int16_t center
     display_draw_icon24x24((uint8_t)start_x, ICON_LARGE_Y, icons->icon24, false);
 }
 
-static void start_feature_animation(uint32_t now_ms)
+static void start_feature_animation(uint32_t now_ms, int8_t direction)
 {
     if (g_state.carousel_animating) {
         g_state.current_feature    = g_state.carousel_to;
         g_state.carousel_animating = false;
     }
     g_state.carousel_from          = g_state.current_feature;
-    g_state.carousel_to            = feature_next(g_state.current_feature);
+    if (direction < 0) {
+        g_state.carousel_to        = feature_prev(g_state.current_feature);
+        g_state.carousel_direction = -1;
+    } else {
+        g_state.carousel_to        = feature_next(g_state.current_feature);
+        g_state.carousel_direction = 1;
+    }
     g_state.carousel_anim_start_ms = now_ms;
     g_state.carousel_animating     = true;
     g_state.carousel_scroll_px     = 0;
-    g_state.carousel_direction     = 1;
 }
 
 static clock_face_feature_t feature_prev(clock_face_feature_t feature)

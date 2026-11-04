@@ -78,15 +78,20 @@ bool gps_gtu8_take_fix(rtc_datetime_t *dt)
     return true;
 }
 
-void gps_gtu8_wait_for_fix(rtc_datetime_t *dt)
+bool gps_gtu8_wait_for_fix(rtc_datetime_t *dt, uint32_t timeout_ms)
 {
-    while (1) {
+    if (timeout_ms == 0U) {
+        timeout_ms = 10000U;
+    }
+    uint32_t start_ms = systick_now();
+    while ((uint32_t)(systick_now() - start_ms) < timeout_ms) {
         gps_gtu8_poll();
         if (gps_gtu8_take_fix(dt)) {
-            return;
+            return true;
         }
         delay_ms(10);
     }
+    return false;
 }
 
 static void gps_reset_sentence(void)

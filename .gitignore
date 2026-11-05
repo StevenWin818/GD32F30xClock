@@ -1,30 +1,56 @@
-# 这是 Git 的忽略文件
+# ============================================================
+# GD32F30xClock 忽略规则
+# 原则：源码、工程定义、可共享配置入库；构建产物与本机状态忽略
+# ============================================================
 
-# 忽略 listing 下所有文件
+# --- Keil MDK 工程目录 ---
+# 只放行工程定义文件，其余（Objects、调试配置等）全部忽略
+/Project/*
+!/Project/*.uvprojx
+!/Project/*.uvoptx
+/Project/Objects/
+/Project/Listings/
+/Project/build/
+/Objects/
+/Listings/
 /listing/*
-
-# 忽略 output 下所有文件
 /output/*
 
-# 忽略 project 目录下除 *.uvopt 和 *.uvproj 格式的其他文件
-/project/*
-!/project/*.uvoptx
-!/project/*.uvprojx
+# --- EIDE 构建输出 ---
+# 编译产物
+/build/
 
-GD32F303Clock.code-workspace
+# --- 编译器 / 链接器中间产物（任意目录）---
+*.o
+*.d
+*.crf
+*.dep
+*.lnp
+*.lst
+*.map
+*.htm
+*.elf
+*.bin
+compile_commands.json
+builder.params
+*.uvguix.*
+*.dbgconf
+JLinkSettings.ini
+DebugConfig/
 
-/build/GD32F30X_HD/*
-!/build/GD32F30X_HD/GD32F303Clock.axf
-!/build/GD32F30X_HD/GD32F303Clock.hex
+# --- 工具链缓存与临时文件 ---
 .cmsis/
-
+.pack/
 *.log
 *.bak
 *.tmp
-
-.pack/
-
 temp*
 Temp*
+/doc/plantuml/
 
-doc/plantuml/
+# --- 本机 / IDE 私有配置---
+# 已从索引移除，仅保留在本机；新环境按本机工具链生成
+/.clangd
+/.vscode/settings.json
+/.eide/env.ini
+
